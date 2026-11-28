@@ -1,6 +1,6 @@
 ﻿# Ternary Bonsai 2.5 27B on a 16 GB GPU: sample pack
 
-Used in the Digestible AI video "Bonsai 2.5 on a 16 GB GPU: 2.8x Faster Than Qwen 3.8. What Did It Lose?". The model files are not in this pack: [Ternary-Bonsai-2.5-27B-GGUF](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) (file PTQ1_0, 5.99 GB) and [unsloth/Qwen3.8-27B-GGUF](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) (file UD-IQ4_XS, 14.35 GB).
+Used in the Digestible AI video "Free Bonsai 2.5 on a 16 GB GPU vs Claude Haiku: Same Page, 2.5x Slower" (an earlier cut compared it with Qwen 3.8 27B; those Qwen files stay in this pack). The model files are not in this pack: [Ternary-Bonsai-2.5-27B-GGUF](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF) (file PTQ1_0, 5.99 GB) and [unsloth/Qwen3.8-27B-GGUF](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) (file UD-IQ4_XS, 14.35 GB).
 
 **Download:** [ternary-bonsai-samples.zip](https://github.com/digestibleinfo/digestible-ai-samples/raw/main/ternary-bonsai-27b-16gb-2026-11-28/ternary-bonsai-samples.zip). The same files are in [files](files).
 
@@ -19,10 +19,13 @@ RTX 5060 Ti 16 GB, llama.cpp build 12232 from the Bonsai team (prism-b12232, CUD
 
 llama-bench (prompt / write tokens per second): Bonsai 1255.64 / 57.43, Qwen IQ4_XS 974.19 / 19.76. Speed-up Bonsai vs IQ4_XS: 2.79x in the page run, 2.91x in llama-bench.
 
+## Claude Haiku (the comparison in the video)
+Same prompt, one try: Claude Haiku 5.5 through Claude Code (`--model haiku --effort low`, no tools, cost cap 0.50 dollars), run with `scripts/run_haiku.py`. Result: 26.4 s, 6,067 output tokens (including about 1,900 thinking tokens), cost 0.41 cent (Claude Code's reported cost), page passes (no error, rotates, 6 balls stay inside over 50 s, richer page with controls and trails). Saved in `files/results/claude_haiku`. Haiku was about 2.5x faster than Bonsai on this job (26.4 s vs 66.3 s); tokens per second are not compared because Haiku's time includes its thinking and runs on Anthropic's servers.
+
 ## Rerun
 1. Download the Bonsai team's llama.cpp build and the two model files, put the build in a `llama` folder.
 2. `python scripts/run_hex.py bonsai-ptq1 <path to the Bonsai file> 99`, then the same with the Qwen file. It writes `runs/<name>/run.json`, `samples.csv` and `hexagon.html`.
-3. `python scripts/record_pages.py` (needs Playwright and ffmpeg) opens each saved page for 18 seconds and logs page errors.
+3. `python scripts/record_pages.py` (needs Playwright and ffmpeg) opens each saved page for 50 seconds and logs page errors.
 
 ## Caveats
 - One prompt, one seed, one try per model: a small sample, not a ranking. The Bonsai makers' own chart (Terminal-Bench 2.1 60.1 vs 70.8 for the full-size model, general average 82.1 vs 84.3) is theirs, not measured here.
@@ -30,3 +33,5 @@ llama-bench (prompt / write tokens per second): Bonsai 1255.64 / 57.43, Qwen IQ4
 - Peak VRAM is the memory the model server used above the card's idle level.
 - The first Bonsai attempt failed with a corrupted-file error because the download was still running; the numbers above come from the rerun on the complete file.
 - Pages were judged by one look at a recording and the page-error log, not by an automated physics check.
+
+

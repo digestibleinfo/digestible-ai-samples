@@ -1,0 +1,29 @@
+{
+ "model": "haiku (Claude Code)",
+ "wall_s": 26.4,
+ "api_ms": 24989,
+ "cost_usd": 0.00411814,
+ "input_tokens": 2,
+ "output_tokens": 6067,
+ "modelUsage": {
+  "claude-haiku-5-5": {
+   "inputTokens": 1229,
+   "outputTokens": 6091,
+   "cacheReadInputTokens": 3474,
+   "cacheCreationInputTokens": 4575,
+   "webSearchRequests": 0,
+   "costUSD": 0.00411814,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 1875,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 4575,
+   "canonicalModel": "claude-haiku-5-5",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "html_chars": 7983,
+ "turns": 1,
+ "is_error": false
+}
