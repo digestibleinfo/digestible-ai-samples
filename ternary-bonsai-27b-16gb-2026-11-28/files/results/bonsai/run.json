@@ -1,0 +1,18 @@
+{
+ "name": "bonsai-ptq1",
+ "model": "Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
+ "ngl": 99,
+ "load_s": 6.6,
+ "peak_vram_process_gb": 6.42,
+ "peak_ram_gb": 21.31,
+ "timing": {
+  "gen_s": 66.3,
+  "tokens": 3597,
+  "finish": "stop",
+  "tok_s": 54.93,
+  "prompt_tok_s": 104.8,
+  "reasoning_chars": 0,
+  "html_found": true
+ },
+ "error": null
+}

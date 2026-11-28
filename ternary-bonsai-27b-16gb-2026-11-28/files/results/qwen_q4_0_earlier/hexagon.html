@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hex Chamber — Kinetic Physics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d13; --panel:#10151f; --panel-2:#161c29;
+    --line:rgba(148,163,184,.14); --line-strong:rgba(148,163,184,.3);
+    --text:#eaf0f7; --muted:#8b95a7; --faint:#5b6577;
+    --cyan:#2fe6d6; --amber:#ffb454; --coral:#ff6f61; --violet:#c792ea; --lime:#a3e635;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden; color:var(--text);
+    font-family:'Space Mono', ui-monospace, monospace;
+    background:
+      radial-gradient(1200px 800px at 72% -10%, rgba(47,230,214,.06), transparent 60%),
+      radial-gradient(900px 700px at 10% 110%, rgba(255,180,84,.05), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  .app{display:grid; grid-template-columns:376px 1fr; height:100vh}
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    position:relative; overflow-y:auto; padding:26px 24px 30px;
+    background:linear-gradient(180deg, rgba(22,28,41,.55), rgba(12,16,23,.7));
+    border-right:1px solid var(--line);
+  }
+  .sidebar::-webkit-scrollbar{width:9px}
+  .sidebar::-webkit-scrollbar-thumb{background:var(--panel-2);border-radius:9px;border:2px solid transparent;background-clip:padding-box}
+
+  .brand{display:flex; gap:14px; align-items:center; margin-bottom:6px}
+  .mark{flex:none; width:48px; height:48px; display:grid; place-items:center;
+    background:var(--panel-2); border:1px solid var(--line-strong); border-radius:13px;
+    box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  .mark svg{width:30px;height:30px}
+  h1{font-family:'Bricolage Grotesque',sans-serif; font-weight:800; font-size:27px; line-height:.95; margin:0; letter-spacing:-.02em}
+  .tag{margin:7px 0 0; color:var(--muted); font-size:11.5px; letter-spacing:.04em}
+
+  .section{margin-top:26px; padding-top:20px; border-top:1px solid var(--line)}
+  .section:first-of-type{border-top:none}
+  .shead{display:flex; align-items:center; gap:9px; margin-bottom:15px}
+  .shead::before{content:''; width:8px;height:8px; border-radius:2px; background:var(--cyan); box-shadow:0 0 10px var(--cyan)}
+  .shead span{font-size:10.5px; font-weight:700; letter-spacing:.2em; text-transform:uppercase; color:var(--muted)}
+
+  /* buttons */
+  .btnrow{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .btn{font-family:'Space Mono',monospace; font-size:11.5px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--text); background:var(--panel-2); border:1px solid var(--line-strong); border-radius:9px;
+    padding:11px 8px; cursor:pointer; transition:.18s ease; position:relative}
+  .btn:hover{border-color:var(--cyan); color:#fff; transform:translateY(-1px); box-shadow:0 6px 16px rgba(47,230,214,.15)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{background:linear-gradient(180deg,#37f0de,#1fb9ad); color:#04211e; border-color:transparent; font-weight:700}
+  .btn.primary:hover{box-shadow:0 8px 22px rgba(47,230,214,.35)}
+  .btn.wide{grid-column:1/-1}
+
+  /* sliders */
+  .ctl{margin-bottom:15px}
+  .ctl:last-child{margin-bottom:0}
+  .ctl-top{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:7px}
+  .ctl label{font-size:12.5px; color:#cdd6e3; letter-spacing:.02em}
+  .val{font-size:12px; font-weight:700; color:var(--cyan)}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:5px; border-radius:99px;
+    background:linear-gradient(90deg, var(--cyan) var(--p,50%), rgba(255,255,255,.09) var(--p,50%)); outline:none; cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px;height:16px;border-radius:50%;
+    background:#fff; border:3px solid var(--cyan); box-shadow:0 2px 8px rgba(0,0,0,.5); transition:.15s}
+  input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.18)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--cyan);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+
+  /* toggles */
+  .toggles{display:flex; gap:8px; flex-wrap:wrap}
+  .toggle{flex:1; min-width:96px; display:flex; align-items:center; justify-content:center; gap:8px;
+    font-size:11.5px; color:var(--muted); background:var(--panel-2); border:1px solid var(--line-strong);
+    border-radius:9px; padding:10px 6px; cursor:pointer; transition:.18s}
+  .toggle .dot{width:9px;height:9px;border-radius:50%; background:var(--faint); transition:.18s}
+  .toggle.on{color:#eaf0f7; border-color:var(--line-strong)}
+  .toggle.on .dot{background:var(--cyan); box-shadow:0 0 10px var(--cyan)}
+
+  /* stats */
+  .stats{display:grid; grid-template-columns:1fr 1fr; gap:9px}
+  .stat{background:var(--panel-2); border:1px solid var(--line); border-radius:11px; padding:13px 14px; position:relative; overflow:hidden}
+  .stat::after{content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--c, var(--cyan)); opacity:.85}
+  .stat .k{font-size:9.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted)}
+  .stat .v{font-family:'Bricolage Grotesque',sans-serif; font-weight:800; font-size:26px; margin-top:4px; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:13px; color:var(--muted); font-family:'Space Mono',monospace; font-weight:400}
+
+  /* legend */
+  .legend{display:flex; flex-direction:column; gap:9px}
+  .leg{display:flex; align-items:center; gap:11px; background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:9px 12px}
+  .swatch{width:16px;height:16px;border-radius:50%; flex:none; box-shadow:0 0 12px currentColor}
+  .leg b{font-size:12.5px; font-weight:700}
+  .leg .m{margin-left:auto; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums}
+
+  /* ---------- Stage ---------- */
+  .stage{position:relative; overflow:hidden}
+  canvas#scene{position:absolute; inset:0; display:block; cursor:crosshair}
+  .hud{position:absolute; top:20px; right:22px; text-align:right; pointer-events:none}
+  .hud .big{font-family:'Bricolage Grotesque',sans-serif; font-weight:800; font-size:34px; line-height:1; letter-spacing:-.02em}
+  .hud .sub{color:var(--muted); font-size:11px; margin-top:5px; letter-spacing:.05em}
+  .hint{position:absolute; left:50%; bottom:20px; transform:translateX(-50%); color:var(--faint);
+    font-size:11.5px; letter-spacing:.04em; pointer-events:none; display:flex; gap:14px; align-items:center}
+  .hint kbd{font-family:'Space Mono',monospace; background:var(--panel-2); border:1px solid var(--line-strong);
+    border-bottom-width:2px; border-radius:5px; padding:2px 7px; color:#cdd6e3; font-size:10.5px}
+
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr; grid-template-rows:auto 1fr}
+    .sidebar{max-height:44vh; border-right:none; border-bottom:1px solid var(--line)}
+    .hud{top:12px; right:14px} .hud .big{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 48 48" fill="none">
+          <path d="M24 3 L41 13.5 V34.5 L24 45 L7 34.5 V13.5 Z" stroke="#2fe6d6" stroke-width="2.4" stroke-linejoin="round"/>
+          <circle cx="18" cy="20" r="3.4" fill="#ffb454"/>
+          <circle cx="30" cy="29" r="3.4" fill="#ff6f61"/>
+        </svg>
+      </div>
+      <div>
+        <h1>HEX<br>CHAMBER</h1>
+      </div>
+    </div>
+    <p class="tag">Kinetic sandbox · rotating containment field</p>
+
+    <div class="section">
+      <div class="shead"><span>Controls</span></div>
+      <div class="btnrow">
+        <button class="btn primary" id="bPause">Pause</button>
+        <button class="btn" id="bAdd">+ Ball</button>
+        <button class="btn" id="bReset">Reset</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="shead"><span>Dynamics</span></div>
+      <div class="ctl"><div class="ctl-top"><label>Gravity</label><span class="val" id="vGrav"></span></div><input type="range" id="sGrav" min="0" max="2500" step="10"></div>
+      <div class="ctl"><div class="ctl-top"><label>Spin rate</label><span class="val" id="vSpin"></span></div><input type="range" id="sSpin" min="-3" max="3" step="0.05"></div>
+      <div class="ctl"><div class="ctl-top"><label>Bounciness</label><span class="val" id="vRest"></span></div><input type="range" id="sRest" min="0.3" max="1" step="0.01"></div>
+    </div>
+
+    <div class="section">
+      <div class="shead"><span>Field</span></div>
+      <div class="ctl"><div class="ctl-top"><label>Ball count</label><span class="val" id="vCount"></span></div><input type="range" id="sCount" min="1" max="30" step="1"></div>
+    </div>
+
+    <div class="section">
+      <div class="shead"><span>Display</span></div>
+      <div class="toggles">
+        <button class="toggle on" id="tTrail"><i class="dot"></i>Trails</button>
+        <button class="toggle on" id="tGlow"><i class="dot"></i>Glow</button>
+        <button class="toggle" id="tVec"><i class="dot"></i>Vectors</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="shead"><span>Telemetry</span></div>
+      <div class="stats">
+        <div class="stat" style="--c:var(--cyan)"><div class="k">FPS</div><div class="v" id="stFps">60</div></div>
+        <div class="stat" style="--c:var(--amber)"><div class="k">Kinetic E</div><div class="v" id="stKe">0<small> J</small></div></div>
+        <div class="stat" style="--c:var(--coral)"><div class="k">Peak speed</div><div class="v" id="stPk">0<small> px/s</small></div></div>
+        <div class="stat" style="--c:var(--lime)"><div class="k">Balls</div><div class="v" id="stN">8</div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="shead"><span>Bodies</span></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <canvas id="scene"></canvas>
+    <div class="hud">
+      <div class="big" id="hFps">60</div>
+      <div class="sub">frames / sec · live</div>
+    </div>
+    <div class="hint"><span><kbd>Space</kbd> pause</span><span><kbd>R</kbd> reset</span><span><kbd>A</kbd> add</span></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+
+  // ---------- config ----------
+  const CFG = { gravity:1050, spin:0.9, restitution:0.86, count:8 };
+  const SHOW = { trail:true, glow:true, vectors:false };
+  const PALETTE = ['#2fe6d6','#ffb454','#ff6f61','#c792ea','#a3e635','#4cc9f0','#ff9e6d','#f472b6'];
+
+  let W=0, H=0, DPR=1;
+  let hexR=0, cx=0, cy=0, angle=0;
+  let balls=[], trails=[];
+  let paused=false;
+  let last=performance.now(), fpsSmooth=60, peakSpeed=0;
+
+  const rand=(a,b)=>a+Math.random()*(b-a);
+
+  // ---------- geometry ----------
+  function hexVerts(){
+    const v=[];
+    for(let i=0;i<6;i++){
+      const a=angle + i*Math.PI/3 - Math.PI/2;
+      v.push({ x:cx+hexR*Math.cos(a), y:cy+hexR*Math.sin(a) });
+    }
+    return v;
+  }
+  // closest point on segment, returns {x,y,t}
+  function closestOnSeg(px,py,a,b){
+    const dx=b.x-a.x, dy=b.y-a.y;
+    const l2=dx*dx+dy*dy || 1e-9;
+    let t=((px-a.x)*dx+(py-a.y)*dy)/l2;
+    t=Math.max(0,Math.min(1,t));
+    return {x:a.x+t*dx, y:a.y+t*dy};
+  }
+
+  // ---------- balls ----------
+  function makeBall(){
+    const r=rand(9,18);
+    const a=rand(0,Math.PI*2), rr=Math.sqrt(Math.random())*hexR*0.5;
+    return {
+      x:cx+Math.cos(a)*rr, y:cy+Math.sin(a)*rr,
+      vx:rand(-220,220), vy:rand(-260,-40),
+      r, color:PALETTE[Math.floor(Math.random()*PALETTE.length)]
+    };
+  }
+  function seed(){ balls=[]; for(let i=0;i<CFG.count;i++) balls.push(makeBall()); }
+
+  // ---------- physics ----------
+  function step(dt){
+    angle += CFG.spin*dt;
+    const verts = hexVerts();
+
+    for(const b of balls){
+      b.vy += CFG.gravity*dt;
+      b.x  += b.vx*dt;
+      b.y  += b.vy*dt;
+    }
+
+    // ball–ball collisions (impulse + positional separation)
+    for(let i=0;i<balls.length;i++){
+      for(let j=i+1;j<balls.length;j++){
+        const a=balls[i], c=balls[j];
+        let dx=c.x-a.x, dy=c.y-a.y;
+        let d=Math.hypot(dx,dy);
+        const min=a.r+c.r;
+        if(d>0 && d<min){
+          const nx=dx/d, ny=dy/d;
+          const overlap=min-d;
+          a.x-=nx*overlap*0.5; a.y-=ny*overlap*0.5;
+          c.x+=nx*overlap*0.5; c.y+=ny*overlap*0.5;
+          const rvx=c.vx-a.vx, rvy=c.vy-a.vy;
+          const vn=rvx*nx+rvy*ny;
+          if(vn<0){
+            const jimp=-(1+CFG.restitution)*vn/2; // equal mass
+            a.vx-=jimp*nx; a.vy-=jimp*ny;
+            c.vx+=jimp*nx; c.vy+=jimp*ny;
+          }
+        }
+      }
+    }
+
+    // wall collisions — closest point on each edge, normal points inward
+    for(const b of balls){
+      for(let e=0;e<6;e++){
+        const p1=verts[e], p2=verts[(e+1)%6];
+        const cp=closestOnSeg(b.x,b.y,p1,p2);
+        let nx=b.x-cp.x, ny=b.y-cp.y;
+        const dist=Math.hypot(nx,ny);
+        if(dist < b.r){
+          // inward normal = toward centroid
+          let inx=cx-cp.x, iny=cy-cp.y;
+          const il=Math.hypot(inx,iny)||1;
+          nx=inx/il; ny=iny/il;
+          const pen=b.r-dist;
+          b.x+=nx*pen; b.y+=ny*pen;
+          const vn=b.vx*nx+b.vy*ny;
+          if(vn<0){
+            // tangential component of the rotating wall surface at contact
+            const tx=-ny, ty=nx;
+            const wvx=-CFG.spin*(b.y-cy), wvy=CFG.spin*(b.x-cx);
+            const vwx=wvx*tx+wvy*ty;
+            const rvx=b.vx-wvx, rvy=b.vy-wvy;
+            const vn2=rvx*nx+rvy*ny;
+            if(vn2<0){
+              b.vx-= (1+CFG.restitution)*vn2*nx;
+              b.vy-= (1+CFG.restitution)*vn2*ny;
+            }
+          }
+        }
+      }
+    }
+
+    // trails + stats
+    peakSpeed=0; let ke=0;
+    for(const b of balls){
+      const s=Math.hypot(b.vx,b.vy);
+      if(s>peakSpeed) peakSpeed=s;
+      ke += 0.5*s*s;
+      if(SHOW.trail){
+        trails.push({x:b.x,y:b.y,c:b.color,life:1});
+        if(trails.length>2600) trails.splice(0,trails.length-2600);
+      }
+    }
+    for(const t of trails) t.life-=dt*1.7;
+    while(trails.length && trails[0].life<=0) trails.shift();
+
+    return {ke, peakSpeed};
+  }
+
+  // ---------- render ----------
+  function drawBackground(){
+    ctx.fillStyle='#0a0d13';
+    ctx.fillRect(0,0,W,H);
+    // radial glow behind chamber
+    const g=ctx.createRadialGradient(cx,cy,hexR*0.2,cx,cy,hexR*1.7);
+    g.addColorStop(0,'rgba(47,230,214,.08)');
+    g.addColorStop(.5,'rgba(255,180,84,.03)');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+    // faint dot grid
+    ctx.fillStyle='rgba(148,163,184,.05)';
+    const step=34;
+    for(let x=(cx%step);x<W;x+=step)
+      for(let y=(cy%step);y<H;y+=step){ ctx.beginPath(); ctx.arc(x,y,1,0,7); ctx.fill(); }
+
+    // rotating tick ring (ambient motion cue)
+    const ringR=hexR*1.14;
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(angle*0.5);
+    for(let i=0;i<72;i++){
+      const a=i/72*Math.PI*2, len=(i%6===0)?9:4;
+      const x=Math.cos(a)*ringR, y=Math.sin(a)*ringR;
+      ctx.strokeStyle=`rgba(148,163,184,${i%6===0?0.28:0.12})`;
+      ctx.lineWidth=i%6===0?1.4:1;
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(Math.cos(a)*(ringR-len),Math.sin(a)*(ringR-len)); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHex(){
+    const v=hexVerts();
+    // interior fill
+    ctx.beginPath();
+    ctx.moveTo(v[0].x,v[0].y);
+    for(let i=1;i<6;i++) ctx.lineTo(v[i].x,v[i].y);
+    ctx.closePath();
+    const fg=ctx.createRadialGradient(cx,cy,hexR*0.1,cx,cy,hexR);
+    fg.addColorStop(0,'rgba(24,32,46,.5)');
+    fg.addColorStop(1,'rgba(10,14,21,.15)');
+    ctx.fillStyle=fg; ctx.fill();
+
+    // edges
+    ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(47,230,214,.9)';
+    ctx.lineWidth=2.4;
+    if(SHOW.glow){ ctx.shadowColor='#2fe6d6'; ctx.shadowBlur=18; }
+    ctx.beginPath();
+    ctx.moveTo(v[0].x,v[0].y);
+    for(let i=1;i<6;i++) ctx.lineTo(v[i].x,v[i].y);
+    ctx.closePath(); ctx.stroke();
+    ctx.shadowBlur=0;
+
+    // corner nodes
+    for(const p of v){
+      ctx.beginPath(); ctx.arc(p.x,p.y,4.5,0,7);
+      ctx.fillStyle='#eaf0f7'; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x,p.y,8,0,7);
+      ctx.strokeStyle='rgba(47,230,214,.4)'; ctx.lineWidth=1.5; ctx.stroke();
+    }
+
+    // center pivot
+    ctx.beginPath(); ctx.arc(cx,cy,3,0,7); ctx.fillStyle='#8b95a7'; ctx.fill();
+  }
+
+  function drawTrails(){
+    if(!SHOW.trail) return;
+    ctx.globalCompositeOperation='lighter';
+    for(const t of trails){
+      if(t.life<=0) continue;
+      ctx.globalAlpha=Math.min(1,t.life)*0.5;
+      ctx.fillStyle=t.c;
+      ctx.beginPath(); ctx.arc(t.x,t.y,2.4*t.life+0.6,0,7); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  function drawBalls(){
+    for(const b of balls){
+      if(SHOW.glow){ ctx.shadowColor=b.color; ctx.shadowBlur=20; }
+      const g=ctx.createRadialGradient(b.x-b.r*0.35,b.y-b.r*0.35,b.r*0.1,b.x,b.y,b.r);
+      g.addColorStop(0,'#ffffff');
+      g.addColorStop(0.25,b.color);
+      g.addColorStop(1,shade(b.color,-45));
+      ctx.fillStyle=g;
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.fill();
+      ctx.shadowBlur=0;
+
+      if(SHOW.vectors){
+        const sp=Math.hypot(b.vx,b.vy)||1;
+        ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=1.4;
+        ctx.beginPath(); ctx.moveTo(b.x,b.y);
+        ctx.lineTo(b.x+b.vx/sp*b.r*3, b.y+b.vy/sp*b.r*3); ctx.stroke();
+      }
+    }
+  }
+
+  function shade(hex,amt){
+    const n=parseInt(hex.slice(1),16);
+    let r=(n>>16)+amt, g=((n>>8)&255)+amt, b=(n&255)+amt;
+    r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function render(){
+    drawBackground();
+    drawHex();
+    drawTrails();
+    drawBalls();
+  }
+
+  // ---------- loop ----------
+  function frame(now){
+    let dt=(now-last)/1000; last=now;
+    if(dt>0.05) dt=0.05;
+    fpsSmooth = fpsSmooth*0.9 + (1/Math.max(dt,1e-4))*0.1;
+
+    let ke=0, pk=peakSpeed;
+    if(!paused){
+      // sub-step for stability
+      const sub=3, sdt=dt/sub;
+      for(let i=0;i<sub;i++){ const r=step(sdt); ke=r.ke; pk=Math.max(pk,r.peakSpeed); }
+    } else {
+      for(const b of balls){ const s=Math.hypot(b.vx,b.vy); if(s>pk) pk=s; ke+=0.5*s*s; }
+    }
+
+    render();
+    updateStats(ke,pk);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- stats & UI ----------
+  const $=id=>document.getElementById(id);
+  function fmtKE(v){ return v>=1e6 ? (v/1e6).toFixed(2)+' M' : v>=1e3 ? (v/1e3).toFixed(0)+' k' : v.toFixed(0); }
+
+  let statTimer=0;
+  function updateStats(ke,pk){
+    $('hFps').textContent = Math.round(fpsSmooth);
+    statTimer++;
+    if(statTimer%4===0){
+      $('stFps').textContent=Math.round(fpsSmooth);
+      $('stKe').innerHTML=fmtKE(ke)+'<small> J</small>';
+      $('stPk').innerHTML=pk.toFixed(0)+'<small> px/s</small>';
+      $('stN').textContent=balls.length;
+    }
+  }
+
+  function bindSlider(id,valId,fn,fmt){
+    const el=$(id), lab=$(valId);
+    const apply=()=>{ const v=parseFloat(el.value); fn(v); lab.textContent=fmt(v);
+      const p=(v-el.min)/(el.max-el.min)*100; el.style.setProperty('--p',p+'%'); };
+    el.addEventListener('input',apply); apply();
+  }
+
+  function bindToggle(id,key){
+    const el=$(id);
+    const sync=()=>{ SHOW[key]=el.classList.toggle('on'); if(key==='trail'&&!SHOW.trail) trails.length=0; };
+    el.addEventListener('click',sync); sync();
+  }
+
+  // legend (top bodies by speed)
+  function updateLegend(){
+    const top=[...balls].sort((a,b)=>Math.hypot(b.vx,b.vy)-Math.hypot(a.vx,a.vy)).slice(0,5);
+    $('legend').innerHTML = top.map(b=>{
+      const s=Math.hypot(b.vx,b.vy).toFixed(0);
+      return `<div class="leg"><span class="swatch" style="background:${b.color};color:${b.color}"></span><b>Body ${b.r.toFixed(0)}px</b><span class="m">${s} px/s</span></div>`;
+    }).join('');
+  }
+
+  // ---------- actions ----------
+  function reset(){ seed(); trails.length=0; peakSpeed=0; }
+  function addBall(){ if(balls.length<30){ balls.push(makeBall()); $('sCount').value=balls.length; refreshCount(); } }
+
+  function refreshCount(){
+    const el=$('sCount'); el.value=balls.length;
+    $('vCount').textContent=balls.length;
+    const p=(balls.length-el.min)/(el.max-el.min)*100; el.style.setProperty('--p',p+'%');
+  }
+
+  // wire up
+  bindSlider('sGrav','vGrav',v=>CFG.gravity=v, v=>v.toFixed(0));
+  bindSlider('sSpin','vSpin',v=>CFG.spin=v, v=>v.toFixed(2)+' rad/s');
+  bindSlider('sRest','vRest',v=>CFG.restitution=v, v=>v.toFixed(2));
+  bindSlider('sCount','vCount',v=>{ const t=Math.round(v); while(balls.length<t) balls.push(makeBall()); if(balls.length>t) balls.length=t; }, v=>Math.round(v));
+
+  bindToggle('tTrail','trail');
+  bindToggle('tGlow','glow');
+  bindToggle('tVec','vectors');
+
+  $('bPause').addEventListener('click',()=>{ paused=!paused; $('bPause').textContent=paused?'Resume':'Pause'; });
+  $('bAdd').addEventListener('click',addBall);
+  $('bReset').addEventListener('click',reset);
+
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'){ e.preventDefault(); paused=!paused; $('bPause').textContent=paused?'Resume':'Pause'; }
+    else if(e.key==='r'||e.key==='R') reset();
+    else if(e.key==='a'||e.key==='A') addBall();
+  });
+
+  // ---------- resize ----------
+  function resize(){
+    const rect=canvas.parentElement.getBoundingClientRect();
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=rect.width; H=rect.height;
+    canvas.width=W*DPR; canvas.height=H*DPR;
+    canvas.style.width=W+'px'; canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    cx=W/2; cy=H/2; hexR=Math.min(W,H)*0.36;
+  }
+  window.addEventListener('resize',resize);
+
+  // ---------- boot ----------
+  resize();
+  seed();
+  requestAnimationFrame(frame);
+  setInterval(updateLegend,150);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+ "name": "qwen-iq4xs",
+ "model": "Qwen3.8-27B-UD-IQ4_XS.gguf",
+ "ngl": 65,
+ "load_s": 10.5,
+ "peak_vram_process_gb": 13.62,
+ "peak_ram_gb": 29.26,
+ "timing": {
+  "gen_s": 234.8,
+  "tokens": 4616,
+  "finish": "stop",
+  "tok_s": 19.69,
+  "prompt_tok_s": 126.9,
+  "reasoning_chars": 0,
+  "html_found": true
+ },
+ "error": null
+}

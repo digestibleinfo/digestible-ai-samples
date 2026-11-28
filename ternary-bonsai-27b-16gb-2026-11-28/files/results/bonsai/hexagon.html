@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bouncing Balls in Rotating Hexagon</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: #0a0e1a;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+  canvas {
+    display: block;
+    box-shadow: 0 0 60px rgba(80, 120, 255, 0.15), 0 0 120px rgba(120, 80, 255, 0.08);
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="900" height="700"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  // ---- Configuration ----
+  const HEX_RADIUS = 310;          // circumradius of hexagon
+  const GRAVITY    = 900;          // px/s^2
+  const RESTITUTION= 0.78;         // bounce energy retention
+  const FRICTION   = 0.995;        // wall friction per contact
+  const ROT_SPEED  = 0.35;         // rad/s hexagon rotation
+  const NUM_BALLS  = 12;
+  const BALL_R     = 14;
+  const MAX_SPEED  = 1400;
+
+  // ---- Hexagon geometry ----
+  // A regular hexagon with a vertex pointing up (flat top would be different).
+  // We use the "pointy-top" orientation: vertices at angles 90, 30, -30, -90, -150, 150 degrees.
+  // Actually let's use flat-top: vertices at 0,60,120,180,240,300 degrees offset by 30.
+  // For simplicity: vertex at top (90°), then every 60°.
+  const HEX_VERTS = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 2) + (i * Math.PI / 3); // start pointing up, step 60°
+    HEX_VERTS.push({ x: Math.cos(angle), y: Math.sin(angle) });
+  }
+
+  // ---- Ball class ----
+  function makeBall(i) {
+    const angle = (i / NUM_BALLS) * Math.PI * 2 + Math.random() * 0.5;
+    return {
+      x: W / 2 + Math.cos(angle) * HEX_RADIUS * 0.5,
+      y: H / 2 + Math.sin(angle) * HEX_RADIUS * 0.5,
+      vx: (Math.random() - 0.5) * 300,
+      vy: (Math.random() - 0.5) * 300,
+      r: BALL_R,
+      hue: (i * 360 / NUM_BALLS + Math.random() * 40) % 360,
+      trail: []
+    };
+  }
+
+  const balls = Array.from({ length: NUM_BALLS }, (_, i) => makeBall(i));
+
+  // ---- Collision helpers ----
+  function getHexVertices(rot) {
+    return HEX_VERTS.map(v => ({
+      x: W / 2 + v.x * HEX_RADIUS * Math.cos(rot) - v.y * HEX_RADIUS * Math.sin(rot),
+      y: H / 2 + v.x * HEX_RADIUS * Math.sin(rot) + v.y * HEX_RADIUS * Math.cos(rot)
+    }));
+  }
+
+  // Get the 6 edge normals (pointing inward) for a given rotation.
+  function getHexEdges(rot) {
+    const verts = getHexVertices(rot);
+    const edges = [];
+    for (let i = 0; i < 6; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % 6];
+      // Edge direction
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      dx /= len; dy /= len;
+      // Inward normal: for a CCW polygon, inward is (dy, -dx) ... let's check.
+      // For our hexagon with vertices going clockwise from top? Let's verify order.
+      // Vertices at 90°, 30°, -30°, -90°, -150°, 150° — that's clockwise in screen coords (y down).
+      // For a CW polygon, the inward normal of edge (a->b) is (-dy, dx)? Let me just compute and pick the one pointing toward center.
+      let nx = dy;
+      let ny = -dx;
+      // Check if this points toward center
+      const cx = W / 2, cy = H / 2;
+      const midx = (a.x + b.x) / 2, midy = (a.y + b.y) / 2;
+      const toCx = cx - midx, toCy = cy - midy;
+      if (nx * toCx + ny * toCy < 0) { nx = -nx; ny = -ny; }
+      edges.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, nx, ny });
+    }
+    return edges;
+  }
+
+  // Resolve ball vs edge collision (one-sided, inward normal)
+  function collideBallEdge(b, e) {
+    // Signed distance from ball center to the line (positive = outside)
+    const dx = b.x - e.ax;
+    const dy = b.y - e.ay;
+    const dist = dx * e.nx + dy * e.ny; // projection onto normal
+    if (dist > b.r) return false; // no collision
+
+    // Push ball back inside
+    const push = dist - b.r;
+    b.x -= e.nx * push;
+    b.y -= e.ny * push;
+
+    // Velocity component along normal
+    const vdotn = b.vx * e.nx + b.vy * e.ny;
+    if (vdotn < 0) {
+      // Reflect: remove normal component, apply restitution
+      b.vx -= (1 + RESTITUTION) * vdotn * e.nx;
+      b.vy -= (1 + RESTITUTION) * vdotn * e.ny;
+    }
+
+    return true;
+  }
+
+  // Ball vs ball collision
+  function collideBallBall(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    const minDist = a.r + b.r;
+    if (dist >= minDist || dist === 0) return false;
+
+    // Separate
+    const overlap = minDist - dist;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    a.x -= nx * overlap * 0.5;
+    a.y -= ny * overlap * 0.5;
+    b.x += nx * overlap * 0.5;
+    b.y += ny * overlap * 0.5;
+
+    // Relative velocity along normal
+    const dvx = b.vx - a.vx;
+    const dvy = b.vy - a.vy;
+    const vdotn = dvx * nx + dvy * ny;
+    if (vdotn < 0) {
+      const impulse = -(1 + RESTITUTION) * vdotn / 2; // equal mass
+      a.vx -= impulse * nx;
+      a.vy -= impulse * ny;
+      b.vx += impulse * nx;
+      b.vy += impulse * ny;
+    }
+    return true;
+  }
+
+  // ---- Main loop ----
+  let rot = 0;
+  let lastTime = performance.now();
+
+  function update(dt) {
+    rot += ROT_SPEED * dt;
+
+    const edges = getHexEdges(rot);
+
+    for (const b of balls) {
+      // Gravity
+      b.vy += GRAVITY * dt;
+
+      // Integrate
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Wall collisions
+      for (const e of edges) {
+        collideBallEdge(b, e);
+      }
+
+      // Clamp speed
+      const speed = Math.hypot(b.vx, b.vy);
+      if (speed > MAX_SPEED) {
+        b.vx *= MAX_SPEED / speed;
+        b.vy *= MAX_SPEED / speed;
+      }
+
+      // Trail
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 15) b.trail.shift();
+    }
+
+    // Ball-ball collisions
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        collideBallBall(balls[i], balls[j]);
+      }
+    }
+  }
+
+  function draw() {
+    // Background
+    ctx.fillStyle = '#0a0e1a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle grid / starfield
+    ctx.save();
+    ctx.globalAlpha = 0.04;
+    ctx.strokeStyle = '#88aaff';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Draw hexagon
+    const verts = getHexVertices(rot);
+    ctx.save();
+    ctx.beginPath();
+    verts.forEach((v, i) => {
+      if (i === 0) ctx.moveTo(v.x, v.y);
+      else ctx.lineTo(v.x, v.y);
+    });
+    ctx.closePath();
+
+    // Fill with subtle gradient
+    const grad = ctx.createRadialGradient(W/2, H/2, 50, W/2, H/2, HEX_RADIUS);
+    grad.addColorStop(0, 'rgba(40, 60, 120, 0.15)');
+    grad.addColorStop(1, 'rgba(20, 30, 80, 0.05)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Stroke edges with glow
+    ctx.shadowColor = 'rgba(100, 160, 255, 0.6)';
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = 'rgba(130, 190, 255, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Vertex dots
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(160, 210, 255, 0.9)';
+    verts.forEach(v => {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Edge lines (slightly brighter inner line)
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(180, 220, 255, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw balls with trails
+    for (const b of balls) {
+      // Trail
+      if (b.trail.length > 1) {
+        ctx.save();
+        for (let i = 0; i < b.trail.length - 1; i++) {
+          const t = i / (b.trail.length - 1);
+          ctx.globalAlpha = t * 0.25;
+          ctx.beginPath();
+          ctx.arc(b.trail[i].x, b.trail[i].y, b.r * (0.3 + t * 0.7), 0, Math.PI * 2);
+          ctx.fillStyle = `hsl(${b.hue}, 80%, 60%)`;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Ball body
+      ctx.save();
+      const speed = Math.hypot(b.vx, b.vy);
+      const glow = Math.min(25, 8 + speed * 0.01);
+      ctx.shadowColor = `hsl(${b.hue}, 90%, 60%)`;
+      ctx.shadowBlur = glow;
+
+      const g = ctx.createRadialGradient(b.x - b.r*0.3, b.y - b.r*0.3, b.r*0.1, b.x, b.y, b.r);
+      g.addColorStop(0, `hsl(${b.hue}, 90%, 80%)`);
+      g.addColorStop(0.5, `hsl(${b.hue}, 80%, 55%)`);
+      g.addColorStop(1, `hsl(${b.hue}, 70%, 35%)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Highlight
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(b.x - b.r*0.35, b.y - b.r*0.35, b.r*0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // HUD
+    ctx.save();
+    ctx.fillStyle = 'rgba(160, 190, 255, 0.5)';
+    ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Rotation: ${(rot * 180 / Math.PI).toFixed(1)}°`, 16, 24);
+    ctx.fillText(`Balls: ${balls.length}`, 16, 44);
+    ctx.restore();
+  }
+
+  function loop(now) {
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.05) dt = 0.05; // clamp for tab-switch
+
+    // Sub-steps for stability
+    const steps = 3;
+    const subDt = dt / steps;
+    for (let s = 0; s < steps; s++) update(subDt);
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
