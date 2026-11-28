@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris</title>
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+    canvas {
+      background: #000;
+      border: 2px solid #444;
+      display: block;
+      margin: 20px auto;
+    }
+    #info {
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Tetris</h1>
+  <canvas id="game" width="200" height="400"></canvas>
+  <div id="info">Score: 0</div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('info');
+
+    const COLS = 10;
+    const ROWS = 20;
+    const BLOCK = 20;
+
+    const COLORS = [
+      '#00f0f0', // I
+      '#f0f000', // O
+      '#a000f0', // T
+      '#00f000', // S
+      '#f00000', // Z
+      '#0000f0', // J
+      '#ffa500'  // L
+    ];
+
+    const PIECES = [
+      [[1,1,1,1]], // I
+      [[1,1],[1,1]], // O
+      [[0,1,0],[1,1,1]], // T
+      [[0,1,1],[1,1,0]], // S
+      [[1,1,0],[0,1,1]], // Z
+      [[1,0,0],[1,1,1]], // J
+      [[0,0,1],[1,1,1]]  // L
+    ];
+
+    let board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    let currentPiece;
+    let nextPiece;
+    let score = 0;
+
+    function randomPiece() {
+      const type = Math.floor(Math.random() * PIECES.length);
+      return {
+        matrix: PIECES[type],
+        x: Math.floor((COLS - PIECES[type][0].length) / 2),
+        y: 0,
+        color: COLORS[type]
+      };
+    }
+
+    function rotateMatrix(matrix) {
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      const result = Array.from({ length: cols }, () => Array(rows).fill(0));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          result[c][rows - 1 - r] = matrix[r][c];
+        }
+      }
+      return result;
+    }
+
+    function validMove(piece, offsetX = 0, offsetY = 0, rotatedMatrix = null) {
+      const matrix = rotatedMatrix || piece.matrix;
+      for (let r = 0; r < matrix.length; r++) {
+        for (let c = 0; c < matrix[r].length; c++) {
+          if (!matrix[r][c]) continue;
+          const x = piece.x + c + offsetX;
+          const y = piece.y + r + offsetY;
+          if (
+            x < 0 || x >= COLS ||
+            y >= ROWS ||
+            (y >= 0 && board[y][x])
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function lockPiece() {
+      currentPiece.matrix.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (val) {
+            const boardY = currentPiece.y + r;
+            if (boardY < 0) gameOver();
+            board[boardY][currentPiece.x + c] = currentPiece.color;
+          }
+        });
+      });
+      clearLines();
+      spawnPiece();
+    }
+
+    function clearLines() {
+      let linesCleared = 0;
+      outer: for (let r = ROWS - 1; r >= 0; r--) {
+        for (let c = 0; c < COLS; c++) {
+          if (!board[r][c]) continue outer;
+        }
+        board.splice(r, 1);
+        board.unshift(Array(COLS).fill(0));
+        linesCleared++;
+        r++; // recheck same row index after shift
+      }
+
+      if (linesCleared > 0) {
+        const points = [0, 100, 300, 500, 800];
+        score += points[Math.min(linesCleared, points.length - 1)];
+        scoreElement.textContent = `Score: ${score}`;
+      }
+    }
+
+    function spawnPiece() {
+      nextPiece = nextPiece || randomPiece();
+      currentPiece = nextPiece;
+      nextPiece = randomPiece();
+
+      if (!validMove(currentPiece)) {
+        gameOver();
+      }
+    }
+
+    function drawSquare(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * BLOCK, y * BLOCK, BLOCK, BLOCK);
+      ctx.strokeStyle = '#111';
+      ctx.strokeRect(x * BLOCK, y * BLOCK, BLOCK, BLOCK);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      board.forEach((row, r) => {
+        row.forEach((color, c) => {
+          if (color) drawSquare(c, r, color);
+        });
+      });
+
+      currentPiece.matrix.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (val) {
+            const x = currentPiece.x + c;
+            const y = currentPiece.y + r;
+            if (y >= 0) drawSquare(x, y, currentPiece.color);
+          }
+        });
+      });
+
+      // Draw next piece preview
+      ctx.fillStyle = '#eee';
+      ctx.fillText('Next:', 220, 40);
+      const offsetX = 240;
+      const offsetY = 60;
+      const matrix = nextPiece.matrix;
+      matrix.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (val) drawSquare(offsetX + c, offsetY + r, nextPiece.color);
+        });
+      });
+    }
+
+    function gameLoop() {
+      if (!currentPiece) return;
+
+      // Gravity
+      if (validMove(currentPiece, 0, 1)) {
+        currentPiece.y++;
+      } else {
+        lockPiece();
+      }
+
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!currentPiece) return;
+
+      if (e.key === 'ArrowLeft' && validMove(currentPiece, -1, 0)) {
+        currentPiece.x--;
+      } else if (e.key === 'ArrowRight' && validMove(currentPiece, 1, 0)) {
+        currentPiece.x++;
+      } else if (e.key === 'ArrowDown') {
+        if (validMove(currentPiece, 0, 1)) {
+          currentPiece.y++;
+          score += 1;
+          scoreElement.textContent = `Score: ${score}`;
+        }
+      } else if (e.key === 'ArrowUp') {
+        const rotated = rotateMatrix(currentPiece.matrix);
+        if (validMove(currentPiece, 0, 0, rotated)) {
+          currentPiece.matrix = rotated;
+        }
+      } else if (e.key === ' ') {
+        while (validMove(currentPiece, 0, 1)) {
+          currentPiece.y++;
+        }
+        lockPiece();
+      }
+    });
+
+    function gameOver() {
+      alert(`Game Over! Score: ${score}`);
+      board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      score = 0;
+      scoreElement.textContent = 'Score: 0';
+      currentPiece = null;
+      nextPiece = randomPiece();
+      spawnPiece();
+      draw();
+    }
+
+    // Initialize
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    score = 0;
+    scoreElement.textContent = 'Score: 0';
+    currentPiece = null;
+    nextPiece = randomPiece();
+    spawnPiece();
+    draw();
+    gameLoop();
+  </script>
+</body>
+</html>

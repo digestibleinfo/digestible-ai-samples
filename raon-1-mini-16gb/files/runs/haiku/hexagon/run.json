@@ -1,0 +1,11 @@
+{
+ "test": "hexagon",
+ "model": "claude-haiku-5-5",
+ "wall_s": 23.6,
+ "api_ms": 21843,
+ "cost_usd": 0.00396084,
+ "output_tokens": 5754,
+ "thinking_tokens": 2587,
+ "html_chars": 5503,
+ "is_error": false
+}

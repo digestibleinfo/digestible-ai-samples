@@ -1,0 +1,36 @@
+{
+ "choices": [
+  {
+   "finish_reason": "stop",
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Hexagon</title>\n<style>body{margin:0;background:#111;display:flex;justify-content:center;align-items:center;height:100vh}canvas{background:#1b1b1b}</style>\n</head>\n<body>\n<canvas id=\"c\" width=\"800\" height=\"800\"></canvas>\n<script>\nconst cv = document.getElementById('c'), ctx = cv.getContext('2d');\nconst CX = 400, CY = 400, R = 300, G = 600, SPIN = 0.5;\nlet angle = 0;\nconst balls = [];\nfor (let i = 0; i < 10; i++) {\n  balls.push({x: CX + (i - 5) * 30, y: CY - 100, vx: (i % 3 - 1) * 120, vy: 0, r: 14, c: `hsl(${i * 36},80%,60%)`});\n}\nfunction corners() {\n  const p = [];\n  for (let i = 0; i < 6; i++) {\n    const a = angle + i * Math.PI / 3;\n    p.push([CX + R * Math.cos(a), CY + R * Math.sin(a)]);\n  }\n  return p;\n}\nfunction collide(b, p) {\n  for (let i = 0; i < 6; i++) {\n    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % 6];\n    const ex = x2 - x1, ey = y2 - y1, len = Math.hypot(ex, ey);\n    const nx = -ey / len, ny = ex / len;\n    const d = (b.x - x1) * nx + (b.y - y1) * ny;\n    if (d < b.r) {\n      const wx = -SPIN * (b.y - CY), wy = SPIN * (b.x - CX);\n      const rvx = b.vx - wx, rvy = b.vy - wy;\n      const vn = rvx * nx + rvy * ny;\n      if (vn < 0) {\n        b.vx -= 1.85 * vn * nx;\n        b.vy -= 1.85 * vn * ny;\n      }\n      b.x += (b.r - d) * nx;\n      b.y += (b.r - d) * ny;\n    }\n  }\n}\nlet last = performance.now();\nfunction frame(now) {\n  const dt = Math.min(0.033, (now - last) / 1000); last = now;\n  angle += SPIN * dt;\n  const p = corners();\n  for (const b of balls) {\n    b.vy += G * dt;\n    b.x += b.vx * dt; b.y += b.vy * dt;\n    collide(b, p);\n  }\n  ctx.clearRect(0, 0, 800, 800);\n  ctx.strokeStyle = '#9cf'; ctx.lineWidth = 4; ctx.beginPath();\n  p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();\n  for (const b of balls) { ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }\n  requestAnimationFrame(frame);\n}\nrequestAnimationFrame(frame);\n</script>\n</body>\n</html>"
+   }
+  }
+ ],
+ "created": 1795898199,
+ "model": "models/raon-1-mini-IQ4_XS.gguf",
+ "system_fingerprint": "b11774-b5547cce7",
+ "object": "chat.completion",
+ "usage": {
+  "completion_tokens": 817,
+  "prompt_tokens": 902,
+  "total_tokens": 1719,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "id": "chatcmpl-0Qrz60V2qsvFBBxKa6R8pCLucgoQFRNo",
+ "timings": {
+  "cache_n": 0,
+  "prompt_n": 902,
+  "prompt_ms": 1251.197,
+  "prompt_per_token_ms": 1.3871363636363636,
+  "prompt_per_second": 720.9096569125406,
+  "predicted_n": 817,
+  "predicted_ms": 22735.766,
+  "predicted_per_token_ms": 27.862458333333333,
+  "predicted_per_second": 35.8905875438725
+ }
+}

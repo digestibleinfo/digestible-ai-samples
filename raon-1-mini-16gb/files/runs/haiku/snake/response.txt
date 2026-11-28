@@ -1,0 +1,205 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-family: Arial, Helvetica, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #score {
+    font-size: 24px;
+    margin-bottom: 12px;
+  }
+  canvas {
+    background: #11111b;
+    border: 3px solid #89b4fa;
+    border-radius: 4px;
+  }
+  #hint {
+    margin-top: 12px;
+    font-size: 14px;
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div id="score">Score: 0</div>
+<canvas id="game" width="400" height="400"></canvas>
+<div id="hint">Arrow keys: move &nbsp;|&nbsp; Space: restart</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+
+  const CELL = 20;
+  const COLS = canvas.width / CELL;
+  const ROWS = canvas.height / CELL;
+  const TICK_MS = 120;
+
+  let snake, dir, nextDir, food, score, alive, timer;
+
+  const DIRS = {
+    ArrowUp:    { x: 0,  y: -1 },
+    ArrowDown:  { x: 0,  y: 1 },
+    ArrowLeft:  { x: -1, y: 0 },
+    ArrowRight: { x: 1,  y: 0 }
+  };
+
+  function isOnSnake(x, y) {
+    return snake.some(s => s.x === x && s.y === y);
+  }
+
+  function placeFood() {
+    const free = [];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (!isOnSnake(x, y)) free.push({ x, y });
+      }
+    }
+    if (free.length === 0) {
+      food = null; // board completely filled
+      return;
+    }
+    food = free[Math.floor(Math.random() * free.length)];
+  }
+
+  function reset() {
+    const cx = Math.floor(COLS / 2);
+    const cy = Math.floor(ROWS / 2);
+    snake = [
+      { x: cx, y: cy },
+      { x: cx - 1, y: cy },
+      { x: cx - 2, y: cy }
+    ];
+    dir = { x: 1, y: 0 };
+    nextDir = { x: 1, y: 0 };
+    score = 0;
+    alive = true;
+    scoreEl.textContent = 'Score: 0';
+    placeFood();
+    clearInterval(timer);
+    timer = setInterval(tick, TICK_MS);
+    draw();
+  }
+
+  function tick() {
+    if (!alive) return;
+
+    dir = nextDir;
+    const head = snake[0];
+    const nx = head.x + dir.x;
+    const ny = head.y + dir.y;
+
+    // Wall collision
+    if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) {
+      return endGame();
+    }
+
+    const eating = food && nx === food.x && ny === food.y;
+
+    // Self collision. The tail moves away this tick unless we are eating,
+    // so the tail cell is safe to move into when not eating.
+    const body = eating ? snake : snake.slice(0, -1);
+    if (body.some(s => s.x === nx && s.y === ny)) {
+      return endGame();
+    }
+
+    snake.unshift({ x: nx, y: ny });
+
+    if (eating) {
+      score++;
+      scoreEl.textContent = 'Score: ' + score;
+      placeFood();
+    } else {
+      snake.pop();
+    }
+
+    draw();
+  }
+
+  function endGame() {
+    alive = false;
+    clearInterval(timer);
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#11111b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Food
+    if (food) {
+      ctx.fillStyle = '#f38ba8';
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL + CELL / 2,
+        food.y * CELL + CELL / 2,
+        CELL / 2 - 3,
+        0, Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    // Snake
+    snake.forEach((s, i) => {
+      ctx.fillStyle = i === 0 ? '#a6e3a1' : '#94e2d5';
+      ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
+    });
+
+    // Game over overlay
+    if (!alive) {
+      ctx.fillStyle = 'rgba(17, 17, 27, 0.75)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = '#f38ba8';
+      ctx.font = 'bold 40px Arial';
+      ctx.fillText('Game Over', canvas.width / 2, canvas.height / 2 - 20);
+
+      ctx.fillStyle = '#cdd6f4';
+      ctx.font = '22px Arial';
+      ctx.fillText('Score: ' + score, canvas.width / 2, canvas.height / 2 + 20);
+
+      ctx.font = '16px Arial';
+      ctx.fillStyle = '#a6adc8';
+      ctx.fillText('Press Space to restart', canvas.width / 2, canvas.height / 2 + 55);
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      reset();
+      return;
+    }
+
+    const d = DIRS[e.key];
+    if (!d) return;
+    e.preventDefault();
+
+    // Prevent reversing directly into the snake's neck
+    if (d.x === -dir.x && d.y === -dir.y) return;
+    nextDir = d;
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>
+```

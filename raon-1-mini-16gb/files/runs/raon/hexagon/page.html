@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bouncing Balls in Rotating Hexagon</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #111;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    canvas {
+      border: 1px solid #444;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    // Set canvas size
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    // Hexagon parameters
+    const hexagon = {
+      radius: Math.min(canvas.width, canvas.height) * 0.35,
+      rotationSpeed: 0.002,
+      angle: 0
+    };
+
+    // Ball parameters
+    const balls = [];
+    const ballCount = 8;
+
+    for (let i = 0; i < ballCount; i++) {
+      const radius = 10 + Math.random() * 15;
+      balls.push({
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        vx: (Math.random() - 0.5) * 4,
+        vy: (Math.random() - 0.5) * 4,
+        radius: radius
+      });
+    }
+
+    const gravity = 0.15;
+
+    function drawHexagon(angle) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const x = canvas.width / 2 + hexagon.radius * Math.cos(angle + (Math.PI / 3) * i);
+        const y = canvas.height / 2 + hexagon.radius * Math.sin(angle + (Math.PI / 3) * i);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "#00ffcc";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function update() {
+      // Clear canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Rotate hexagon
+      hexagon.angle += hexagon.rotationSpeed;
+
+      // Draw rotating hexagon
+      drawHexagon(hexagon.angle);
+
+      // Update and draw balls
+      for (const ball of balls) {
+        ball.vy += gravity;
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        // Bounce off walls
+        if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
+          ball.vx *= -1;
+          ball.x = Math.max(ball.radius, Math.min(canvas.width - ball.radius, ball.x));
+        }
+        if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+          ball.vy *= -1;
+          ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+        }
+
+        // Collision with hexagon
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        // Transform ball position into hexagon's local coordinates (inverse rotation)
+        const dx = ball.x - cx;
+        const dy = ball.y - cy;
+        const cosA = Math.cos(-hexagon.angle);
+        const sinA = Math.sin(-hexagon.angle);
+        const lx = dx * cosA - dy * sinA;
+        const ly = dx * sinA + dy * cosA;
+
+        // Check if ball is inside the hexagon
+        let inside = true;
+        for (let i = 0; i < 6; i++) {
+          const angle = hexagon.angle + (Math.PI / 3) * i;
+          const nx = Math.cos(angle);
+          const ny = Math.sin(angle);
+          const dist = lx * nx + ly * ny;
+          if (dist > hexagon.radius) {
+            inside = false;
+            break;
+          }
+        }
+
+        if (!inside) {
+          // Simple collision response: reflect velocity across the wall normal
+          // Find which edge the ball hit and reflect the velocity vector.
+          let minDist = Infinity;
+          let hitEdge = -1;
+          for (let i = 0; i < 6; i++) {
+            const angle = hexagon.angle + (Math.PI / 3) * i;
+            const nx = Math.cos(angle);
+            const ny = Math.sin(angle);
+            const dist = lx * nx + ly * ny;
+            if (dist > hexagon.radius && dist < minDist) {
+              minDist = dist;
+              hitEdge = i;
+            }
+          }
+
+          if (hitEdge !== -1) {
+            const angle = hexagon.angle + (Math.PI / 3) * hitEdge;
+            const nx = Math.cos(angle);
+            const ny = Math.sin(angle);
+
+            // Reflect velocity in local coordinates
+            const vDotN = ball.vx * nx + ball.vy * ny;
+            ball.vx -= 2 * vDotN * nx;
+            ball.vy -= 2 * vDotN * ny;
+
+            // Push ball back to just inside the hexagon
+            const overlap = minDist - hexagon.radius + ball.radius;
+            ball.x += (nx * overlap);
+            ball.y += (ny * overlap);
+          }
+        }
+
+        // Draw ball
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff5555";
+        ctx.fill();
+      }
+
+      requestAnimationFrame(update);
+    }
+
+    update();
+  </script>
+</body>
+</html>

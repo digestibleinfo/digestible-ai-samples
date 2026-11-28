@@ -1,4 +1,4 @@
-﻿# Digestible AI: sample packs
+# Digestible AI: sample packs
 
 The test files and scripts used in the Digestible AI install guides and reviews on YouTube.
 Each video says which pack to download. Save the zip into the folder you made in the video, then unpack it with
@@ -34,4 +34,4 @@ All names, numbers, messages and documents in these packs are made up for testin
 
 The scripts are provided as-is for learning, under the MIT licence.
 | Ternary Bonsai 2.5 27B on a 16 GB GPU (llama.cpp, hexagon test, speed and VRAM, Claude Haiku comparison, Qwen 3.8 27B extra runs) | [ternary-bonsai-samples.zip](https://github.com/digestibleinfo/digestible-ai-samples/raw/main/ternary-bonsai-27b-16gb-2026-11-28/ternary-bonsai-samples.zip) | [ternary-bonsai-27b-16gb-2026-11-28/files](ternary-bonsai-27b-16gb-2026-11-28/files) |
-
+| Raon-1 Mini (KRAFTON) on a 16 GB GPU vs Claude Haiku (fixed four-job ladder: hexagon, Snake, Tetris, fix the bug) | [raon-1-mini-samples.zip](https://github.com/digestibleinfo/digestible-ai-samples/raw/main/raon-1-mini-16gb/raon-1-mini-samples.zip) | [raon-1-mini-16gb/files](raon-1-mini-16gb/files) |

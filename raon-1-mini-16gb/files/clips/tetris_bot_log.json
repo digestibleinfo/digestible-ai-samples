@@ -1,0 +1,214 @@
+{
+ "haiku": {
+  "dialogs": [],
+  "errors": [],
+  "hud": [
+   [
+    2.8,
+    "SCORE 266 LINES 1 LEVEL 1 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    5.9,
+    "SCORE 526 LINES 2 LEVEL 1 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    9.0,
+    "SCORE 988 LINES 5 LEVEL 1 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    12.2,
+    "SCORE 1352 LINES 7 LEVEL 1 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    15.2,
+    "SCORE 1716 LINES 9 LEVEL 1 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    18.2,
+    "SCORE 2180 LINES 11 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    21.1,
+    "SCORE 2742 LINES 13 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    24.2,
+    "SCORE 3102 LINES 14 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    27.3,
+    "SCORE 4058 LINES 17 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    30.6,
+    "SCORE 4418 LINES 18 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    33.5,
+    "SCORE 4770 LINES 19 LEVEL 2 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    36.6,
+    "SCORE 5420 LINES 21 LEVEL 3 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    39.9,
+    "SCORE 6160 LINES 23 LEVEL 3 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    43.0,
+    "SCORE 6904 LINES 25 LEVEL 3 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    46.3,
+    "SCORE 7954 LINES 28 LEVEL 3 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    49.0,
+    "SCORE 8410 LINES 29 LEVEL 3 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    52.5,
+    "SCORE 9252 LINES 31 LEVEL 4 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    55.8,
+    "SCORE 11006 LINES 35 LEVEL 4 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ],
+   [
+    58.8,
+    "SCORE 11970 LINES 37 LEVEL 4 NEXT \u2190 \u2192 move \u2191 rotate \u2193 soft drop Space hard drop R restart"
+   ]
+  ],
+  "pieces": 97
+ },
+ "raon": {
+  "dialogs": [
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0"
+  ],
+  "errors": [],
+  "hud": [
+   [
+    2.9,
+    "Tetris Score: 0"
+   ],
+   [
+    5.9,
+    "Tetris Score: 0"
+   ],
+   [
+    8.7,
+    "Tetris Score: 0"
+   ],
+   [
+    11.8,
+    "Tetris Score: 0"
+   ],
+   [
+    14.4,
+    "Tetris Score: 0"
+   ],
+   [
+    17.3,
+    "Tetris Score: 0"
+   ],
+   [
+    20.0,
+    "Tetris Score: 0"
+   ],
+   [
+    23.1,
+    "Tetris Score: 0"
+   ],
+   [
+    25.9,
+    "Tetris Score: 0"
+   ],
+   [
+    28.9,
+    "Tetris Score: 0"
+   ],
+   [
+    31.9,
+    "Tetris Score: 0"
+   ],
+   [
+    34.7,
+    "Tetris Score: 0"
+   ],
+   [
+    37.4,
+    "Tetris Score: 0"
+   ],
+   [
+    40.3,
+    "Tetris Score: 0"
+   ],
+   [
+    43.0,
+    "Tetris Score: 0"
+   ],
+   [
+    46.0,
+    "Tetris Score: 0"
+   ],
+   [
+    48.7,
+    "Tetris Score: 0"
+   ],
+   [
+    51.4,
+    "Tetris Score: 0"
+   ],
+   [
+    54.3,
+    "Tetris Score: 0"
+   ],
+   [
+    57.2,
+    "Tetris Score: 0"
+   ],
+   [
+    60.2,
+    "Tetris Score: 0"
+   ]
+  ],
+  "pieces": 105
+ }
+}

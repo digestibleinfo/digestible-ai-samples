@@ -1,0 +1,316 @@
+{
+ "raon_hexagon": {
+  "errors": [],
+  "dialogs": []
+ },
+ "haiku_hexagon": {
+  "errors": [],
+  "dialogs": []
+ },
+ "raon_snake": {
+  "errors": [],
+  "dialogs": [],
+  "score_trace": [
+   [
+    0.1,
+    "Score: 0"
+   ]
+  ],
+  "bot_end_score": "Score: 0",
+  "score_at_game_over": "Score: 0",
+  "score_after_space": "Score: 0"
+ },
+ "haiku_snake": {
+  "errors": [],
+  "dialogs": [],
+  "score_trace": [
+   [
+    0.0,
+    "Score: 0"
+   ],
+   [
+    1.7,
+    "Score: 1"
+   ],
+   [
+    3.4,
+    "Score: 2"
+   ],
+   [
+    4.9,
+    "Score: 3"
+   ],
+   [
+    6.7,
+    "Score: 4"
+   ],
+   [
+    9.0,
+    "Score: 5"
+   ],
+   [
+    10.8,
+    "Score: 6"
+   ],
+   [
+    11.3,
+    "Score: 7"
+   ],
+   [
+    12.3,
+    "Score: 8"
+   ],
+   [
+    14.1,
+    "Score: 9"
+   ],
+   [
+    17.0,
+    "Score: 10"
+   ],
+   [
+    20.0,
+    "Score: 11"
+   ],
+   [
+    21.1,
+    "Score: 12"
+   ],
+   [
+    22.9,
+    "Score: 13"
+   ],
+   [
+    23.7,
+    "Score: 14"
+   ],
+   [
+    26.6,
+    "Score: 15"
+   ],
+   [
+    27.0,
+    "Score: 16"
+   ],
+   [
+    27.4,
+    "Score: 17"
+   ],
+   [
+    29.7,
+    "Score: 18"
+   ],
+   [
+    32.2,
+    "Score: 19"
+   ],
+   [
+    32.9,
+    "Score: 20"
+   ],
+   [
+    33.7,
+    "Score: 21"
+   ],
+   [
+    35.0,
+    "Score: 22"
+   ],
+   [
+    40.1,
+    "Score: 23"
+   ],
+   [
+    41.1,
+    "Score: 24"
+   ],
+   [
+    41.9,
+    "Score: 25"
+   ],
+   [
+    42.5,
+    "Score: 26"
+   ],
+   [
+    45.1,
+    "Score: 27"
+   ],
+   [
+    48.1,
+    "Score: 28"
+   ],
+   [
+    51.2,
+    "Score: 29"
+   ]
+  ],
+  "bot_end_score": "Score: 29",
+  "score_at_game_over": "Score: 29",
+  "score_after_space": "Score: 0"
+ },
+ "raon_tetris": {
+  "errors": [],
+  "dialogs": [
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 1",
+   "Game Over! Score: 0",
+   "Game Over! Score: 1",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 1",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 0",
+   "Game Over! Score: 1",
+   "Game Over! Score: 1",
+   "Game Over! Score: 0",
+   "Game Over! Score: 1",
+   "Game Over! Score: 1",
+   "Game Over! Score: 0"
+  ],
+  "score_trace": [
+   [
+    4.1,
+    "Score: 0"
+   ],
+   [
+    8.1,
+    "Score: 0"
+   ],
+   [
+    12.1,
+    "Score: 0"
+   ],
+   [
+    16.1,
+    "Score: 0"
+   ],
+   [
+    20.2,
+    "Score: 0"
+   ],
+   [
+    24.2,
+    "Score: 0"
+   ],
+   [
+    28.2,
+    "Score: 0"
+   ],
+   [
+    32.3,
+    "Score: 0"
+   ],
+   [
+    36.3,
+    "Score: 0"
+   ],
+   [
+    40.3,
+    "Score: 0"
+   ],
+   [
+    44.4,
+    "Score: 0"
+   ],
+   [
+    48.4,
+    "Score: 0"
+   ],
+   [
+    52.4,
+    "Score: 1"
+   ],
+   [
+    56.5,
+    "Score: 0"
+   ]
+  ]
+ },
+ "haiku_tetris": {
+  "errors": [],
+  "dialogs": [],
+  "score_trace": [
+   [
+    4.0,
+    "24"
+   ],
+   [
+    8.1,
+    "52"
+   ],
+   [
+    12.1,
+    "68"
+   ],
+   [
+    16.1,
+    "106"
+   ],
+   [
+    20.2,
+    "116"
+   ],
+   [
+    24.2,
+    "136"
+   ],
+   [
+    28.2,
+    "196"
+   ],
+   [
+    32.3,
+    "204"
+   ],
+   [
+    36.3,
+    "208"
+   ],
+   [
+    40.3,
+    "208"
+   ],
+   [
+    44.4,
+    "208"
+   ],
+   [
+    48.4,
+    "208"
+   ],
+   [
+    52.4,
+    "208"
+   ],
+   [
+    56.5,
+    "208"
+   ]
+  ]
+ },
+ "raon_fixbug": {
+  "errors": [],
+  "dialogs": []
+ },
+ "haiku_fixbug": {
+  "errors": [],
+  "dialogs": []
+ }
+}

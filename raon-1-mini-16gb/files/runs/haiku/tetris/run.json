@@ -1,0 +1,11 @@
+{
+ "test": "tetris",
+ "model": "claude-haiku-5-5",
+ "wall_s": 26.3,
+ "api_ms": 25870,
+ "cost_usd": 0.0037891200000000004,
+ "output_tokens": 6798,
+ "thinking_tokens": 1745,
+ "html_chars": 10954,
+ "is_error": false
+}

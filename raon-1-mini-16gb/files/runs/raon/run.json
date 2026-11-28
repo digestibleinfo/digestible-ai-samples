@@ -1,0 +1,36 @@
+{
+ "model": "raon-1-mini-IQ4_XS.gguf",
+ "ngl": 24,
+ "load_s": 12.6,
+ "tests": {
+  "hexagon": {
+   "error": null,
+   "gen_s": 38.2,
+   "tokens": 1355,
+   "finish": "stop",
+   "tok_s": 35.97
+  },
+  "snake": {
+   "error": null,
+   "gen_s": 29.6,
+   "tokens": 1054,
+   "finish": "stop",
+   "tok_s": 36.02
+  },
+  "tetris": {
+   "error": null,
+   "gen_s": 53.2,
+   "tokens": 1882,
+   "finish": "stop",
+   "tok_s": 35.65
+  },
+  "fixbug": {
+   "error": null,
+   "gen_s": 24.0,
+   "tokens": 817,
+   "finish": "stop",
+   "tok_s": 35.89
+  }
+ },
+ "peak_vram_process_gb": 14.61
+}

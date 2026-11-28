@@ -1,0 +1,11 @@
+{
+ "test": "snake",
+ "model": "claude-haiku-5-5",
+ "wall_s": 12.9,
+ "api_ms": 12459,
+ "cost_usd": 0.0023800899999999996,
+ "output_tokens": 3071,
+ "thinking_tokens": 870,
+ "html_chars": 4616,
+ "is_error": false
+}
