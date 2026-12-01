@@ -25,6 +25,7 @@ Speed: 166 to 191 tokens per second server-reported, mean about 177 (the video t
 Pressing space after Game Over throws errors (2 logged); pieces spawn already rotated; the Next preview is drawn partly outside its box; nothing stops a drop after Game Over in the code.
 
 ## Honesty notes
+- Thinking and extra input (Haiku): Haiku thought before answering. Thinking tokens out of output tokens: hexagon 5,280 of 9,781, Snake 0 of 2,239, Tetris 2,209 of 7,575, fix the bug 142 of 1,338 (7,631 of 20,933 in total). Each Haiku call also carried 4,160 to 5,347 input tokens in total, including text that Claude Code added around my prompt (`run_haiku.py` passed no system prompt and no thinking setting). Gemma ran with thinking off. So Haiku's 84.6 s and its 1.28 cents include thinking, the two sides are not like for like, and the scores are not affected.
 - One try each. A different run could differ. One check decides the 18 vs 17.
 - Judged from played recordings, sampled frames (5 per page) and probes, not every second of every clip.
 - Hexagon and Snake food checks for Haiku were by eye (its variables are hidden in a function).
