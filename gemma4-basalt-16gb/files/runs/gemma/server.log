@@ -1,0 +1,37 @@
+[server] legend   pp=prompt read  tg=generation  c=cached  acc=drafts accepted  dl=tokens per window  hit=expert cache  pcie=routed experts over PCIe
+[server] Gemma 4  ctx=16384 reserve=700MiB expert-cache=auto spec=7 temp=1.0 top_p=0.95 top_k=64
+[server] engine log: <cache folder>\engine.log
+[server] ready    http://127.0.0.1:8084/v1  openai+anthropic  stats http://127.0.0.1:8084/
+[server] planning weight allocation
+[server] auto     ram-experts=2.8GB pool=7
+[server] ram      floor 2.1 GiB of 48.6 GiB free
+[server] loading model weights [===========>            ]   7.8/16.0 GiB  484 MB/s
+[server] placed   cuda0 12.0GiB 34.9s
+[server] placed   ram 4.0GiB 34.9s
+[server] loaded   16.0GiB 36.1s  cuda0=12.0GiB ram=4.0GiB
+[server] weights  loaded, ctx=16384 images=off
+[server] live | s1 tg=29/12000 | total 0t/s
+[server] live | s1 tg=374/12000 157.7t/s | total 158t/s
+[server] live | s1 tg=729/12000 165.3t/s | total 165t/s
+[server] live | s1 tg=1057/12000 164.7t/s | total 165t/s
+[server] live | s1 tg=1374/12000 163.0t/s | total 163t/s
+[server] live | s1 tg=1738/12000 166.2t/s | total 166t/s
+[server] s1 done  pp=48/0c 0.6s  tg=1802 166.1t/s acc=80% dl=4.5  ttft=0.7s  end=stop  hit=98.8%  pcie=0.0%
+[server] live | s1 tg=312/12000 205.9t/s | total 206t/s
+[server] live | s1 tg=685/12000 194.5t/s | total 194t/s
+[server] live | s1 tg=1065/12000 191.8t/s | total 192t/s
+[server] live | s1 tg=1446/12000 191.4t/s | total 191t/s
+[server] s1 done  pp=103/0c 0.4s  tg=1601 191.1t/s acc=86% dl=4.9  ttft=0.5s  end=stop  hit=99.4%  pcie=0.0%
+[server] live | s1 tg=315/12000 205.7t/s | total 206t/s
+[server] live | s1 tg=715/12000 201.6t/s | total 202t/s
+[server] live | s1 tg=1005/12000 180.5t/s | total 181t/s
+[server] live | s1 tg=1338/12000 176.0t/s | total 176t/s
+[server] live | s1 tg=1694/12000 176.4t/s | total 176t/s
+[server] live | s1 tg=2002/12000 172.0t/s | total 172t/s
+[server] live | s1 tg=2315/12000 169.3t/s | total 169t/s
+[server] live | s1 tg=2675/12000 170.6t/s | total 171t/s
+[server] s1 done  pp=142/0c 0.4s  tg=2718 170.3t/s acc=80% dl=4.3  ttft=0.5s  end=stop  hit=99.7%  pcie=0.0%
+[server] live | s1 tg=317/12000 209.2t/s | total 209t/s
+[server] live | s1 tg=623/12000 176.2t/s | total 176t/s
+[server] live | s1 tg=980/12000 176.6t/s | total 177t/s
+[server] s1 done  pp=1027/0c 0.4s 2346t/s  tg=1120 179.2t/s acc=87% dl=5.0  ttft=0.5s  end=stop  hit=99.2%  pcie=0.0%

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hexagon</title>
+<style>body{margin:0;background:#111;display:flex;justify-content:center;align-items:center;height:100vh}canvas{background:#1b1b1b}</style>
+</head>
+<body>
+<canvas id="c" width="800" height="800"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const CX = 400, CY = 400, R = 300, G = 600, SPIN = 0.5;
+let angle = 0;
+const balls = [];
+for (let i = 0; i < 10; i++) {
+  balls.push({x: CX + (i - 5) * 30, y: CY - 100, vx: (i % 3 - 1) * 120, vy: 0, r: 14, c: `hsl(${i * 36},80%,60%)`});
+}
+function corners() {
+  const p = [];
+  for (let i = 0; i < 6; i++) {
+    // To ensure the normal points inward, we calculate corners in a specific order.
+    // With + angle and i * PI/3, it's clockwise.
+    const a = angle + i * Math.PI / 3;
+    p.push([CX + R * Math.cos(a), CY + R * Math.sin(a)]);
+  }
+  return p;
+}
+function collide(b, p) {
+  // The bug was in the loop limit: i < 5 only checked 5 walls, missing the 6th wall (p[5] to p[0]).
+  for (let i = 0; i < 6; i++) {
+    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % 6];
+    const ex = x2 - x1, ey = y2 - y1, len = Math.hypot(ex, ey);
+    // Normal vector (perpendicular to wall). 
+    // Since corners are clockwise, (-ey, ex) points inward.
+    const nx = -ey / len, ny = ex / len;           
+    
+    // Project ball onto normal to find distance from wall
+    const d = (b.x - x1) * nx + (b.y - y1) * ny;   
+    
+    // If distance is less than radius, the ball has penetrated the wall
+    if (d < b.r) {
+      // Wall velocity at the contact point (the hexagon spins around CX, CY)
+      // Velocity of a point on a rotating body: v = omega x r
+      const wx = -SPIN * (b.y - CY), wy = SPIN * (b.x - CX);
+      const rvx = b.vx - wx, rvy = b.vy - wy;
+      const vn = rvx * nx + rvy * ny;
+
+      // Only bounce if moving towards the wall
+      if (vn < 0) {
+        b.vx -= 1.85 * vn * nx;
+        b.vy -= 1.85 * vn * ny;
+      }
+      // Resolve penetration to prevent sticking/falling through
+      b.x += (b.r - d) * nx;
+      b.y += (b.r - d) * ny;
+    }
+  }
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  angle += SPIN * dt;
+  const p = corners();
+  for (const b of balls) {
+    b.vy += G * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    collide(b, p);
+  }
+  ctx.clearRect(0, 0, 800, 800);
+  ctx.strokeStyle = '#9cf'; ctx.lineWidth = 4; ctx.beginPath();
+  p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();
+  for (const b of balls) { ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

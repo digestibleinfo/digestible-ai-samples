@@ -1,0 +1,99 @@
+{
+ "model": "Gemma-4-26B-A4B-it-NVFP4-F8.basalt",
+ "engine": "basalt v0.6.0",
+ "load_s": 12.1,
+ "tests": {
+  "hexagon": {
+   "error": null,
+   "gen_s": 39.5,
+   "tokens": 1802,
+   "finish": "stop",
+   "tok_s": 166.1,
+   "tok_s_wall": 45.68,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 48,
+    "prompt_ms": 617.5,
+    "prompt_per_token_ms": 12.865,
+    "prompt_per_second": 77.7,
+    "predicted_n": 1802,
+    "predicted_ms": 10849.8,
+    "predicted_per_token_ms": 6.021,
+    "predicted_per_second": 166.1,
+    "draft_n": 1753,
+    "draft_n_accepted": 1407
+   },
+   "reasoning_chars": 0
+  },
+  "snake": {
+   "error": null,
+   "gen_s": 8.8,
+   "tokens": 1601,
+   "finish": "stop",
+   "tok_s": 191.1,
+   "tok_s_wall": 181.2,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 103,
+    "prompt_ms": 432.9,
+    "prompt_per_token_ms": 4.203,
+    "prompt_per_second": 237.9,
+    "predicted_n": 1601,
+    "predicted_ms": 8377.6,
+    "predicted_per_token_ms": 5.233,
+    "predicted_per_second": 191.1,
+    "draft_n": 1493,
+    "draft_n_accepted": 1278
+   },
+   "reasoning_chars": 0
+  },
+  "tetris": {
+   "error": null,
+   "gen_s": 16.4,
+   "tokens": 2718,
+   "finish": "stop",
+   "tok_s": 170.3,
+   "tok_s_wall": 165.65,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 142,
+    "prompt_ms": 433.5,
+    "prompt_per_token_ms": 3.053,
+    "prompt_per_second": 327.6,
+    "predicted_n": 2718,
+    "predicted_ms": 15960.7,
+    "predicted_per_token_ms": 5.872,
+    "predicted_per_second": 170.3,
+    "draft_n": 2620,
+    "draft_n_accepted": 2092
+   },
+   "reasoning_chars": 0
+  },
+  "fixbug": {
+   "error": null,
+   "gen_s": 6.7,
+   "tokens": 1120,
+   "finish": "stop",
+   "tok_s": 179.2,
+   "tok_s_wall": 166.54,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 1027,
+    "prompt_ms": 437.7,
+    "prompt_per_token_ms": 0.426,
+    "prompt_per_second": 2346.4,
+    "predicted_n": 1120,
+    "predicted_ms": 6251.5,
+    "predicted_per_token_ms": 5.582,
+    "predicted_per_second": 179.2,
+    "draft_n": 1029,
+    "draft_n_accepted": 899
+   },
+   "reasoning_chars": 0
+  }
+ },
+ "vram_peak_gb": 14.03,
+ "ram_peak_gb_over_baseline": 6.92,
+ "gpu_power_max_w": 127.94,
+ "gpu_power_mean_w_while_running": 59.6
+}

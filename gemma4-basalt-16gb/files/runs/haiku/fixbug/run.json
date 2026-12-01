@@ -1,0 +1,11 @@
+{
+ "test": "fixbug",
+ "model": "claude-haiku-5-5",
+ "wall_s": 6.3,
+ "api_ms": 5718,
+ "cost_usd": 0.0013749500000000002,
+ "output_tokens": 1338,
+ "thinking_tokens": 142,
+ "html_chars": 2267,
+ "is_error": false
+}

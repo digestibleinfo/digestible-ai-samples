@@ -1,0 +1,37 @@
+{
+ "id": "chatcmpl-3d7807a3e8e9477b8636dd0d",
+ "object": "chat.completion",
+ "created": 1796116109,
+ "model": "Gemma 4",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": "```html\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Hexagon</title>\n<style>body{margin:0;background:#111;display:flex;justify-content:center;align-items:center;height:100vh}canvas{background:#1b1b1b}</style>\n</head>\n<body>\n<canvas id=\"c\" width=\"800\" height=\"800\"></canvas>\n<script>\nconst cv = document.getElementById('c'), ctx = cv.getContext('2d');\nconst CX = 400, CY = 400, R = 300, G = 600, SPIN = 0.5;\nlet angle = 0;\nconst balls = [];\nfor (let i = 0; i < 10; i++) {\n  balls.push({x: CX + (i - 5) * 30, y: CY - 100, vx: (i % 3 - 1) * 120, vy: 0, r: 14, c: `hsl(${i * 36},80%,60%)`});\n}\nfunction corners() {\n  const p = [];\n  for (let i = 0; i < 6; i++) {\n    // To ensure the normal points inward, we calculate corners in a specific order.\n    // With + angle and i * PI/3, it's clockwise.\n    const a = angle + i * Math.PI / 3;\n    p.push([CX + R * Math.cos(a), CY + R * Math.sin(a)]);\n  }\n  return p;\n}\nfunction collide(b, p) {\n  // The bug was in the loop limit: i < 5 only checked 5 walls, missing the 6th wall (p[5] to p[0]).\n  for (let i = 0; i < 6; i++) {\n    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % 6];\n    const ex = x2 - x1, ey = y2 - y1, len = Math.hypot(ex, ey);\n    // Normal vector (perpendicular to wall). \n    // Since corners are clockwise, (-ey, ex) points inward.\n    const nx = -ey / len, ny = ex / len;           \n    \n    // Project ball onto normal to find distance from wall\n    const d = (b.x - x1) * nx + (b.y - y1) * ny;   \n    \n    // If distance is less than radius, the ball has penetrated the wall\n    if (d < b.r) {\n      // Wall velocity at the contact point (the hexagon spins around CX, CY)\n      // Velocity of a point on a rotating body: v = omega x r\n      const wx = -SPIN * (b.y - CY), wy = SPIN * (b.x - CX);\n      const rvx = b.vx - wx, rvy = b.vy - wy;\n      const vn = rvx * nx + rvy * ny;\n\n      // Only bounce if moving towards the wall\n      if (vn < 0) {\n        b.vx -= 1.85 * vn * nx;\n        b.vy -= 1.85 * vn * ny;\n      }\n      // Resolve penetration to prevent sticking/falling through\n      b.x += (b.r - d) * nx;\n      b.y += (b.r - d) * ny;\n    }\n  }\n}\nlet last = performance.now();\nfunction frame(now) {\n  const dt = Math.min(0.033, (now - last) / 1000); last = now;\n  angle += SPIN * dt;\n  const p = corners();\n  for (const b of balls) {\n    b.vy += G * dt;\n    b.x += b.vx * dt; b.y += b.vy * dt;\n    collide(b, p);\n  }\n  ctx.clearRect(0, 0, 800, 800);\n  ctx.strokeStyle = '#9cf'; ctx.lineWidth = 4; ctx.beginPath();\n  p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();\n  for (const b of balls) { ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }\n  requestAnimationFrame(frame);\n}\nrequestAnimationFrame(frame);\n</script>\n</body>\n</html>\n```"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1027,
+  "completion_tokens": 1120,
+  "total_tokens": 2147,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "timings": {
+  "cache_n": 0,
+  "prompt_n": 1027,
+  "prompt_ms": 437.7,
+  "prompt_per_token_ms": 0.426,
+  "prompt_per_second": 2346.4,
+  "predicted_n": 1120,
+  "predicted_ms": 6251.5,
+  "predicted_per_token_ms": 5.582,
+  "predicted_per_second": 179.2,
+  "draft_n": 1029,
+  "draft_n_accepted": 899
+ }
+}

@@ -1,0 +1,178 @@
+{
+ "errors": [
+  {
+   "t": 67.8,
+   "err": "Cannot set properties of undefined (setting '6')"
+  },
+  {
+   "t": 67.8,
+   "err": "Cannot set properties of undefined (setting '6')"
+  }
+ ],
+ "clears": [
+  {
+   "t": 4.9,
+   "rows_expected": 1,
+   "score_before": "0",
+   "score_after": "10"
+  },
+  {
+   "t": 8.6,
+   "rows_expected": 1,
+   "score_before": "10",
+   "score_after": "20"
+  },
+  {
+   "t": 13.8,
+   "rows_expected": 1,
+   "score_before": "20",
+   "score_after": "30"
+  },
+  {
+   "t": 14.7,
+   "rows_expected": 1,
+   "score_before": "30",
+   "score_after": "40"
+  },
+  {
+   "t": 19.3,
+   "rows_expected": 1,
+   "score_before": "40",
+   "score_after": "50"
+  },
+  {
+   "t": 21.9,
+   "rows_expected": 1,
+   "score_before": "50",
+   "score_after": "60"
+  },
+  {
+   "t": 22.7,
+   "rows_expected": 1,
+   "score_before": "60",
+   "score_after": "70"
+  },
+  {
+   "t": 23.6,
+   "rows_expected": 1,
+   "score_before": "70",
+   "score_after": "80"
+  },
+  {
+   "t": 28.0,
+   "rows_expected": 2,
+   "score_before": "80",
+   "score_after": "110"
+  },
+  {
+   "t": 30.8,
+   "rows_expected": 1,
+   "score_before": "110",
+   "score_after": "120"
+  },
+  {
+   "t": 31.8,
+   "rows_expected": 1,
+   "score_before": "120",
+   "score_after": "130"
+  },
+  {
+   "t": 37.2,
+   "rows_expected": 1,
+   "score_before": "130",
+   "score_after": "140"
+  },
+  {
+   "t": 40.6,
+   "rows_expected": 1,
+   "score_before": "140",
+   "score_after": "150"
+  },
+  {
+   "t": 45.8,
+   "rows_expected": 1,
+   "score_before": "150",
+   "score_after": "160"
+  },
+  {
+   "t": 46.7,
+   "rows_expected": 1,
+   "score_before": "160",
+   "score_after": "170"
+  },
+  {
+   "t": 48.4,
+   "rows_expected": 1,
+   "score_before": "170",
+   "score_after": "180"
+  },
+  {
+   "t": 50.3,
+   "rows_expected": 1,
+   "score_before": "180",
+   "score_after": "190"
+  },
+  {
+   "t": 53.2,
+   "rows_expected": 1,
+   "score_before": "190",
+   "score_after": "200"
+  },
+  {
+   "t": 54.2,
+   "rows_expected": 1,
+   "score_before": "200",
+   "score_after": "210"
+  },
+  {
+   "t": 55.0,
+   "rows_expected": 2,
+   "score_before": "210",
+   "score_after": "240"
+  },
+  {
+   "t": 58.6,
+   "rows_expected": 1,
+   "score_before": "240",
+   "score_after": "250"
+  },
+  {
+   "t": 62.2,
+   "rows_expected": 1,
+   "score_before": "250",
+   "score_after": "260"
+  }
+ ],
+ "events": [
+  {
+   "t": 62.2,
+   "phase": "only hard drops",
+   "score": "260"
+  },
+  {
+   "t": 64.0,
+   "phase": "game over shown",
+   "over": true,
+   "score": "260"
+  },
+  {
+   "t": 69.4,
+   "phase": "restarted",
+   "over": false
+  }
+ ],
+ "pieces_locked": 68,
+ "bad_active": 0,
+ "score_at_60s": "260",
+ "after_game_over": {
+  "board_changed_by_left": false,
+  "board_changed_by_space": false,
+  "errors_now": 2
+ },
+ "after_restart": {
+  "seconds_watched": 6,
+  "distinct_boards": 6,
+  "over": false,
+  "score": "0"
+ }
+}

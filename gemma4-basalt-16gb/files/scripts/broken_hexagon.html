@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Hexagon</title>
+<style>body{margin:0;background:#111;display:flex;justify-content:center;align-items:center;height:100vh}canvas{background:#1b1b1b}</style>
+</head>
+<body>
+<canvas id="c" width="800" height="800"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const CX = 400, CY = 400, R = 300, G = 600, SPIN = 0.5;
+let angle = 0;
+const balls = [];
+for (let i = 0; i < 10; i++) {
+  balls.push({x: CX + (i - 5) * 30, y: CY - 100, vx: (i % 3 - 1) * 120, vy: 0, r: 14, c: `hsl(${i * 36},80%,60%)`});
+}
+function corners() {
+  const p = [];
+  for (let i = 0; i < 6; i++) {
+    const a = angle + i * Math.PI / 3;
+    p.push([CX + R * Math.cos(a), CY + R * Math.sin(a)]);
+  }
+  return p;
+}
+function collide(b, p) {
+  // each wall is the segment from corner i to corner i+1
+  for (let i = 0; i < 5; i++) {
+    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % 6];
+    const ex = x2 - x1, ey = y2 - y1, len = Math.hypot(ex, ey);
+    const nx = -ey / len, ny = ex / len;           // inward normal (corners go clockwise on screen)
+    const d = (b.x - x1) * nx + (b.y - y1) * ny;   // distance from the wall, inside is positive
+    if (d < b.r) {
+      // wall velocity at the contact point (the hexagon spins)
+      const wx = -SPIN * (b.y - CY), wy = SPIN * (b.x - CX);
+      const rvx = b.vx - wx, rvy = b.vy - wy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0) {
+        b.vx -= 1.85 * vn * nx;
+        b.vy -= 1.85 * vn * ny;
+      }
+      b.x += (b.r - d) * nx;
+      b.y += (b.r - d) * ny;
+    }
+  }
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  angle += SPIN * dt;
+  const p = corners();
+  for (const b of balls) {
+    b.vy += G * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    collide(b, p);
+  }
+  ctx.clearRect(0, 0, 800, 800);
+  ctx.strokeStyle = '#9cf'; ctx.lineWidth = 4; ctx.beginPath();
+  p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();
+  for (const b of balls) { ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

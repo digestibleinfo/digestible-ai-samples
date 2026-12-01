@@ -1,0 +1,7 @@
+﻿{
+  "version": 2,
+  "models": [{ "model": "<folder with the pack>/Gemma-4-26B-A4B-it-NVFP4-F8.basalt" }],
+  "engine": { "max-context": 16384, "vram-reserve-mib": 700, "expert-cache": "auto" },
+  "server": { "port": 8084 }
+}
+

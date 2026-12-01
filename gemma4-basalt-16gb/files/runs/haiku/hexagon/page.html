@@ -1,0 +1,347 @@
+<invoke:Write>
+<parameter name="file_path">bouncing-hexagon.html</parameter>
+<parameter name="content"><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouncing Balls in a Rotating Hexagon</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b0f19;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  #hud {
+    position: fixed;
+    left: 12px;
+    top: 10px;
+    color: #7f93b5;
+    font-size: 13px;
+    line-height: 1.6;
+    user-select: none;
+    pointer-events: none;
+  }
+  #hud b { color: #e6eefc; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="status"></div>
+  Click: add ball &middot; Space: pause &middot; R: reset &middot; +/-: add/remove ball<br>
+  &uarr;/&darr;: spin speed &middot; &larr;/&rarr;: gravity
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const statusEl = document.getElementById('status');
+  const TAU = Math.PI * 2;
+  const SIDES = 6;
+  const DT = 1 / 240;            // fixed physics step for stable collisions
+
+  // ----- Simulation settings -----
+  let omega = 0.6;               // hexagon angular velocity (rad/s), + = clockwise on screen
+  let gravity = 600;             // px/s^2, pulls toward bottom of screen
+  const WALL_RESTITUTION = 0.85;
+  const BALL_RESTITUTION = 0.92;
+  const MAX_SPEED = 3000;
+  let paused = false;
+
+  // ----- Hexagon -----
+  const hex = { cx: 0, cy: 0, R: 0, angle: 0 };
+  let balls = [];
+  let W = 0, H = 0, dpr = 1;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hex.cx = W / 2;
+    hex.cy = H / 2;
+    hex.R = Math.min(W, H) * 0.42;
+  }
+
+  // ----- Ball helpers -----
+  function spawnBall(x, y, speedScale = 400) {
+    balls.push({
+      x, y,
+      vx: (Math.random() - 0.5) * speedScale,
+      vy: (Math.random() - 0.5) * speedScale,
+      r: 10 + Math.random() * 14,
+      hue: Math.random() * 360,
+      trail: []
+    });
+  }
+
+  function reset(n = 6) {
+    balls = [];
+    for (let i = 0; i < n; i++) {
+      spawnBall(
+        hex.cx + (Math.random() - 0.5) * hex.R * 0.8,
+        hex.cy + (Math.random() - 0.5) * hex.R * 0.5
+      );
+    }
+  }
+
+  // ----- Wall collision against a rotating hexagon -----
+  function collideWalls(b) {
+    const apo = hex.R * Math.cos(Math.PI / SIDES); // apothem (center to edge midpoint)
+    const step = TAU / SIDES;
+
+    for (let i = 0; i < SIDES; i++) {
+      const a = hex.angle + (i + 0.5) * step;      // outward normal of edge i
+      const nx = Math.cos(a), ny = Math.sin(a);
+
+      const rx = b.x - hex.cx, ry = b.y - hex.cy;
+      const proj = rx * nx + ry * ny;              // distance along normal from center
+      const d = apo - proj;                        // distance from ball center to wall
+
+      if (d < b.r) {
+        // Contact point on the wall (relative to center), for wall surface velocity
+        const tx = rx - nx * proj, ty = ry - ny * proj;
+        const qx = nx * apo + tx, qy = ny * apo + ty;
+        const wvx = -omega * qy, wvy = omega * qx; // v = omega x r
+
+        // Velocity relative to moving wall
+        let vrx = b.vx - wvx, vry = b.vy - wvy;
+        const vn = vrx * nx + vry * ny;            // > 0 means moving into the wall
+        if (vn > 0) {
+          vrx -= (1 + WALL_RESTITUTION) * vn * nx;
+          vry -= (1 + WALL_RESTITUTION) * vn * ny;
+          b.vx = wvx + vrx;
+          b.vy = wvy + vry;
+        }
+
+        // Push out of wall
+        const push = b.r - d;
+        b.x -= nx * push;
+        b.y -= ny * push;
+      }
+    }
+  }
+
+  // ----- Ball-ball collisions (momentum-conserving impulse) -----
+  function collideBalls() {
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i], b = balls[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const minD = a.r + b.r;
+        if (dist >= minD) continue;
+
+        const nx = dist > 1e-6 ? dx / dist : 1;
+        const ny = dist > 1e-6 ? dy / dist : 0;
+
+        // Mass proportional to area
+        const wa = 1 / (a.r * a.r);
+        const wb = 1 / (b.r * b.r);
+        const wsum = wa + wb;
+
+        // Positional correction
+        const overlap = minD - dist;
+        a.x -= nx * overlap * (wa / wsum);
+        a.y -= ny * overlap * (wa / wsum);
+        b.x += nx * overlap * (wb / wsum);
+        b.y += ny * overlap * (wb / wsum);
+
+        // Velocity impulse
+        const rvn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (rvn < 0) {
+          const jn = -(1 + BALL_RESTITUTION) * rvn / wsum;
+          a.vx -= jn * wa * nx;
+          a.vy -= jn * wa * ny;
+          b.vx += jn * wb * nx;
+          b.vy += jn * wb * ny;
+        }
+      }
+    }
+  }
+
+  // ----- Physics step -----
+  function step(dt) {
+    hex.angle += omega * dt;
+
+    for (const b of balls) {
+      b.vy += gravity * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Clamp speed to avoid tunnelling
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > MAX_SPEED) {
+        const k = MAX_SPEED / sp;
+        b.vx *= k;
+        b.vy *= k;
+      }
+
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 20) b.trail.shift();
+    }
+
+    // Iterate constraints a couple of times for stacked balls
+    for (let k = 0; k < 2; k++) {
+      for (const b of balls) collideWalls(b);
+      collideBalls();
+    }
+  }
+
+  // ----- Rendering -----
+  function drawHexagon() {
+    const step = TAU / SIDES;
+    ctx.beginPath();
+    for (let i = 0; i < SIDES; i++) {
+      const a = hex.angle + i * step;
+      const x = hex.cx + hex.R * Math.cos(a);
+      const y = hex.cy + hex.R * Math.sin(a);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(120, 170, 255, 0.05)';
+    ctx.fill();
+
+    ctx.shadowColor = 'rgba(120, 180, 255, 0.8)';
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#8ec5ff';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  function drawBall(b) {
+    // Trail
+    if (b.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(b.trail[0].x, b.trail[0].y);
+      for (let i = 1; i < b.trail.length; i++) ctx.lineTo(b.trail[i].x, b.trail[i].y);
+      ctx.strokeStyle = `hsla(${b.hue}, 90%, 65%, 0.35)`;
+      ctx.lineWidth = b.r * 0.6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    // Ball body
+    const g = ctx.createRadialGradient(
+      b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1,
+      b.x, b.y, b.r
+    );
+    g.addColorStop(0, `hsl(${b.hue}, 100%, 85%)`);
+    g.addColorStop(1, `hsl(${b.hue}, 85%, 45%)`);
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, TAU);
+    ctx.fillStyle = g;
+    ctx.shadowColor = `hsl(${b.hue}, 100%, 60%)`;
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0b0f19';
+    ctx.fillRect(0, 0, W, H);
+    drawHexagon();
+    for (const b of balls) drawBall(b);
+  }
+
+  function updateStatus() {
+    statusEl.innerHTML =
+      `Balls: <b>${balls.length}</b> &middot; ` +
+      `Spin: <b>${omega.toFixed(2)}</b> rad/s &middot; ` +
+      `Gravity: <b>${gravity}</b> px/s&sup2; &middot; ` +
+      `${paused ? '<b>PAUSED</b>' : 'running'}`;
+  }
+
+  // ----- Loop -----
+  let last = performance.now();
+  let acc = 0;
+
+  function frame(t) {
+    const frameDt = Math.min((t - last) / 1000, 0.05);
+    last = t;
+    if (!paused) {
+      acc += frameDt;
+      while (acc >= DT) {
+        step(DT);
+        acc -= DT;
+      }
+    }
+    draw();
+    updateStatus();
+    requestAnimationFrame(frame);
+  }
+
+  // ----- Input -----
+  canvas.addEventListener('pointerdown', (e) => {
+    spawnBall(e.clientX, e.clientY, 200);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case ' ':
+        paused = !paused;
+        break;
+      case 'r':
+      case 'R':
+        reset(6);
+        break;
+      case '+':
+      case '=':
+        spawnBall(hex.cx, hex.cy - hex.R * 0.3, 300);
+        break;
+      case '-':
+      case '_':
+        if (balls.length) balls.pop();
+        break;
+      case 'ArrowUp':
+        omega = Math.min(omega + 0.1, 6);
+        break;
+      case 'ArrowDown':
+        omega = Math.max(omega - 0.1, -6);
+        break;
+      case 'ArrowLeft':
+        gravity -= 100;
+        break;
+      case 'ArrowRight':
+        gravity += 100;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  });
+
+  window.addEventListener('resize', resize);
+
+  resize();
+  reset(6);
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
+</invoke>
+
+<invoke name="Write">
+<parameter name="file_path">bouncing-hexagon.html</parameter>
+</invoke>
+
+<parameter name="content">
+</parameter>
+</invoke>
+
+<invoke>

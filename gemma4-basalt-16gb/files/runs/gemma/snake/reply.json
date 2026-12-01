@@ -1,0 +1,37 @@
+{
+ "id": "chatcmpl-8d1082ea7c834ecbb54d45aa",
+ "object": "chat.completion",
+ "created": 1796116084,
+ "model": "Gemma 4",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": "```html\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Snake Game</title>\n    <style>\n        body {\n            display: flex;\n            justify-content: center;\n            align-items: center;\n            height: 100vh;\n            margin: 0;\n            background-color: #2c3e50;\n            color: white;\n            font-family: 'Arial', sans-serif;\n            flex-direction: column;\n        }\n        canvas {\n            border: 5px solid #ecf0f1;\n            box-shadow: 0 0 20px rgba(0,0,0,0.5);\n            background-color: #000;\n        }\n        #ui {\n            text-align: center;\n            margin-bottom: 10px;\n        }\n        .game-over {\n            position: absolute;\n            top: 50%;\n            left: 50%;\n            transform: translate(-50%, -50%);\n            background: rgba(0, 0, 0, 0.85);\n            padding: 20px 40px;\n            border-radius: 10px;\n            text-align: center;\n            display: none;\n        }\n    </style>\n</head>\n<body>\n\n    <div id=\"ui\">\n        <h1>Score: <span id=\"scoreVal\">0</span></h1>\n    </div>\n\n    <canvas id=\"gameCanvas\" width=\"400\" height=\"400\"></canvas>\n\n    <div id=\"gameOverScreen\" class=\"game-over\">\n        <h1 style=\"color: #e74c3c;\">GAME OVER</h1>\n        <p>Final Score: <span id=\"finalScore\">0</span></p>\n        <p>Press <b>SPACE</b> to Restart</p>\n    </div>\n\n    <script>\n        const canvas = document.getElementById(\"gameCanvas\");\n        const ctx = canvas.getContext(\"2d\");\n        const scoreElement = document.getElementById(\"scoreVal\");\n        const finalScoreElement = document.getElementById(\"finalScore\");\n        const gameOverScreen = document.getElementById(\"gameOverScreen\");\n\n        const gridSize = 20;\n        const tileCount = canvas.width / gridSize;\n\n        let score = 0;\n        let dx = 0;\n        let dy = 0;\n        let snake = [];\n        let food = { x: 10, y: 10 };\n        let gameLoop;\n        let isGameOver = false;\n\n        // Initialize Game\n        function initGame() {\n            score = 0;\n            scoreElement.innerText = score;\n            dx = 1; // Start moving right\n            dy = 0;\n            isGameOver = false;\n            gameOverScreen.style.display = \"none\";\n            \n            // Initial snake: 3 segments in middle\n            snake = [\n                { x: 10, y: 10 },\n                { x: 9, y: 10 },\n                { x: 8, y: 10 }\n            ];\n\n            createFood();\n            if (gameLoop) clearInterval(gameLoop);\n            gameLoop = setInterval(draw, 100);\n        }\n\n        function createFood() {\n            let newFoodX, newFoodY;\n            let collision;\n\n            do {\n                collision = false;\n                newFoodX = Math.floor(Math.random() * tileCount);\n                newFoodY = Math.floor(Math.random() * tileCount);\n\n                // Check if food is on snake body\n                for (let segment of snake) {\n                    if (segment.x === newFoodX && segment.y === newFoodY) {\n                        collision = true;\n                        break;\n                    }\n                }\n            } while (collision);\n\n            food = { x: newFoodX, y: newFoodY };\n        }\n\n        function draw() {\n            moveSnake();\n\n            if (checkGameOver()) {\n                handleGameOver();\n                return;\n            }\n\n            // Clear Canvas\n            ctx.fillStyle = \"black\";\n            ctx.fillRect(0, 0, canvas.width, canvas.height);\n\n            // Draw Food\n            ctx.fillStyle = \"#e74c3c\";\n            ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize - 2, gridSize - 2);\n\n            // Draw Snake\n            ctx.fillStyle = \"#2ecc71\";\n            for (let segment of snake) {\n                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize - 2, gridSize - 2);\n            }\n        }\n\n        function moveSnake() {\n            const head = { x: snake[0].x + dx, y: snake[0].y + dy };\n            snake.unshift(head);\n\n            // Check if ate food\n            if (head.x === food.x && head.y === food.y) {\n                score++;\n                scoreElement.innerText = score;\n                createFood();\n            } else {\n                snake.pop();\n            }\n        }\n\n        function checkGameOver() {\n            const head = snake[0];\n\n            // Wall collision\n            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {\n                return true;\n            }\n\n            // Self collision\n            for (let i = 1; i < snake.length; i++) {\n                if (head.x === snake[i].x && head.y === snake[i].y) {\n                    return true;\n                }\n            }\n            return false;\n        }\n\n        function handleGameOver() {\n            isGameOver = true;\n            clearInterval(gameLoop);\n            finalScoreElement.innerText = score;\n            gameOverScreen.style.display = \"block\";\n        }\n\n        // Input Handling\n        window.addEventListener(\"keydown\", e => {\n            switch (e.key) {\n                case \"ArrowUp\":\n                    if (dy !== 1) { dx = 0; dy = -1; }\n                    break;\n                case \"ArrowDown\":\n                    if (dy !== -1) { dx = 0; dy = 1; }\n                    break;\n                case \"ArrowLeft\":\n                    if (dx !== 1) { dx = -1; dy = 0; }\n                    break;\n                case \"ArrowRight\":\n                    if (dx !== -1) { dx = 1; dy = 0; }\n                    break;\n                case \" \":\n                    if (isGameOver) initGame();\n                    break;\n            }\n        });\n\n        // Start the game for the first time\n        initGame();\n    </script>\n</body>\n</html>\n```"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 103,
+  "completion_tokens": 1601,
+  "total_tokens": 1704,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "timings": {
+  "cache_n": 0,
+  "prompt_n": 103,
+  "prompt_ms": 432.9,
+  "prompt_per_token_ms": 4.203,
+  "prompt_per_second": 237.9,
+  "predicted_n": 1601,
+  "predicted_ms": 8377.6,
+  "predicted_per_token_ms": 5.233,
+  "predicted_per_second": 191.1,
+  "draft_n": 1493,
+  "draft_n_accepted": 1278
+ }
+}

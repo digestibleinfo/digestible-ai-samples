@@ -1,0 +1,13 @@
+run_haiku.py
+Claude Code, model haiku, effort low, no tools, one try. Test: hexagon
+done in 41 s | output tokens 9781 | cost $0.005733689999999999 | html 9223 chars
+run_haiku.py
+Claude Code, model haiku, effort low, no tools, one try. Test: snake
+done in 9 s | output tokens 2239 | cost $0.0014918499999999999 | html 4846 chars
+run_haiku.py
+Claude Code, model haiku, effort low, no tools, one try. Test: tetris
+done in 28 s | output tokens 7575 | cost $0.00417815 | html 11520 chars
+run_haiku.py
+Claude Code, model haiku, effort low, no tools, one try. Test: fixbug
+done in 6 s | output tokens 1338 | cost $0.0013749500000000002 | html 2267 chars
+$

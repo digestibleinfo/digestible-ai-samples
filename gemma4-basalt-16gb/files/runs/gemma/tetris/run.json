@@ -1,0 +1,22 @@
+{
+ "error": null,
+ "gen_s": 16.4,
+ "tokens": 2718,
+ "finish": "stop",
+ "tok_s": 170.3,
+ "tok_s_wall": 165.65,
+ "timings": {
+  "cache_n": 0,
+  "prompt_n": 142,
+  "prompt_ms": 433.5,
+  "prompt_per_token_ms": 3.053,
+  "prompt_per_second": 327.6,
+  "predicted_n": 2718,
+  "predicted_ms": 15960.7,
+  "predicted_per_token_ms": 5.872,
+  "predicted_per_second": 170.3,
+  "draft_n": 2620,
+  "draft_n_accepted": 2092
+ },
+ "reasoning_chars": 0
+}
