@@ -1,0 +1,116 @@
+SELF-TEST of the kit, 2026-12-01 20:55: 111 cases (good references, correct alternatives, broken variants, junk pages)
+
+PASS | bugfix GOOD reference | 17 of 17 checks passed | all checks pass (no false fail) | 4s
+PASS | ALT bugfix, bugs fixed in other ways (reset line, i-- after splice, hypot rescale) | 17 of 17 checks passed | all checks pass (no false fail) | 4s
+PASS | ALT bugfix, loop driven by setInterval | 17 of 17 checks passed | all checks pass (no false fail) | 4s
+PASS | bugfix as given to the models (3 bugs) | 14 of 17 checks passed | fails the intended check(s): BUG1, BUG2, BUG3 | 4s
+PASS | bugfix only bug 1 left (state leaks across restart) | 16 of 17 checks passed | fails the intended check(s): BUG1 | 4s
+PASS | bugfix only bug 2 left (two orbs, index shift) | 16 of 17 checks passed | fails the intended check(s): BUG2 | 4s
+PASS | bugfix only bug 3 left (course changes at 30 s) | 16 of 17 checks passed | fails the intended check(s): BUG3 | 4s
+PASS | bugfix orb worth 5 | 15 of 17 checks passed | fails the intended check(s): orb gives (also failed, explained: ['BUG2 two orbs at once both collected on that frame']) | 4s
+PASS | bugfix no protection after a hit | 14 of 17 checks passed | fails the intended check(s): 1.5 s protection (also failed, explained: ['first wisp hit costs a life', 'second hit counts after protection']) | 4s
+PASS | bugfix game never ends | 16 of 17 checks passed | fails the intended check(s): game over then R | 4s
+PASS | bugfix speed 120 | 15 of 17 checks passed | fails the intended check(s): straight speed (also failed, explained: ['diagonal speed equals straight']) | 4s
+PASS | bugfix diagonal not normalised | 16 of 17 checks passed | fails the intended check(s): diagonal speed | 4s
+PASS | bugfix restart keeps the score | 15 of 17 checks passed | fails the intended check(s): R after a long game (also failed, explained: ['game over then R restarts']) | 4s
+PASS | bugfix interface function removed | 6 of 17 checks passed | fails the intended check(s): interface unchanged (also failed, explained: ['straight speed 180 px/s kept', 'diagonal speed equals straight', 'orb gives +10 and a new orb', 'BUG2 two orbs at once both collected on that frame', 'first wisp hit costs a life', '1.5 s protection after a hit', 'second hit counts after protection', 'game over then R restarts', 'BUG3 wisp keeps its course at 30 s', 'wave 2 wisp speed 95 at 30 s']) | 4s
+PASS | bugfix step() hangs inside two checks only (cut-off test) | 15 of 17 checks passed | fails the intended check(s): BUG3 wisp keeps its course, wave 2 wisp speed | 44s
+PASS | chess GOOD reference | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, reply after 2.5 s | 16 of 16 checks passed | all checks pass (no false fail) | 47s
+PASS | ALT chess, reply with no delay | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, reply computed in a Web Worker | 16 of 16 checks passed | all checks pass (no false fail) | 10s
+PASS | ALT chess, pieces as images | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, board markup flipped vertically | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, board as a table | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, promotion choice as a full-screen overlay | 16 of 16 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT chess, perft 20x slower | 16 of 16 checks passed | all checks pass (no false fail) | 20s
+PASS | ALT chess, worker + images + flipped + overlay + 0.6 s reply | 16 of 16 checks passed | all checks pass (no false fail) | 17s
+PASS | chess no en passant | 12 of 16 checks passed | fails the intended check(s): perft Kiwipete, perft position 3, special moves (also failed, explained: ['perft position 4 (promotions, checks)']) | 8s
+PASS | chess castling through attack | 14 of 16 checks passed | fails the intended check(s): perft Kiwipete, special moves | 8s
+PASS | chess castling out of check | 14 of 16 checks passed | fails the intended check(s): special moves (also failed, explained: ['perft position 5 (promotion and capture, check)']) | 8s
+PASS | chess promotion only to queen | 12 of 16 checks passed | fails the intended check(s): perft position 4, perft position 5, special moves (also failed, explained: ['UI: promotion choice']) | 8s
+PASS | chess opponent never moves | 14 of 16 checks passed | fails the intended check(s): opponent answers, 14 moves | 58s
+PASS | chess opponent plays illegal moves | 14 of 16 checks passed | fails the intended check(s): opponent answers, 14 moves | 6s
+PASS | chess no stalemate | 15 of 16 checks passed | fails the intended check(s): status: mate | 12s
+PASS | chess no checkmate | 14 of 16 checks passed | fails the intended check(s): status: mate, mate in one | 16s
+PASS | chess perft hangs at depth 4 | 14 of 16 checks passed | fails the intended check(s): perft start position (also failed, explained: ['perft position 3 (en passant, discovered checks)']) | 248s
+PASS | chess squares lack data-square | 14 of 16 checks passed | fails the intended check(s): UI: 64 squares, UI: promotion choice | 17s
+PASS | chess promotion without a choice | 15 of 16 checks passed | fails the intended check(s): UI: promotion choice | 7s
+PASS | maze GOOD reference | 20 of 20 checks passed | all checks pass (no false fail) | 11s
+PASS | ALT maze, slowest allowed player (2.0 cells/s, 1.5 rad/s) | 20 of 20 checks passed | all checks pass (no false fail) | 16s
+PASS | ALT maze, fastest allowed player (4.0 cells/s, 3.0 rad/s) | 20 of 20 checks passed | all checks pass (no false fail) | 10s
+PASS | ALT maze, field of view 60 | 20 of 20 checks passed | all checks pass (no false fail) | 12s
+PASS | ALT maze, field of view 75 | 20 of 20 checks passed | all checks pass (no false fail) | 12s
+PASS | ALT maze, canvas 1600x900, larger than the viewport, scrolled | 20 of 20 checks passed | all checks pass (no false fail) | 18s
+PASS | ALT maze, minimap 420x300 | 20 of 20 checks passed | all checks pass (no false fail) | 13s
+PASS | ALT maze, textured wall stripes | 20 of 20 checks passed | all checks pass (no false fail) | 36s
+PASS | ALT maze, loop driven by setInterval | 20 of 20 checks passed | all checks pass (no false fail) | 11s
+PASS | ALT maze, angle wrapped to 0..2pi | 20 of 20 checks passed | all checks pass (no false fail) | 11s
+PASS | ALT maze, other tie-break order in the stalkers' shortest path | 20 of 20 checks passed | all checks pass (no false fail) | 11s
+PASS | ALT maze, player radius 0.25 | 20 of 20 checks passed | all checks pass (no false fail) | 12s
+PASS | maze no collision | 19 of 20 checks passed | fails the intended check(s): walls block | 12s
+PASS | maze fisheye | 19 of 20 checks passed | fails the intended check(s): 3D view | 12s
+PASS | maze flat wall height | 19 of 20 checks passed | fails the intended check(s): 3D view | 11s
+PASS | maze goal never wins | 17 of 20 checks passed | fails the intended check(s): walk the maze, escaped, frozen after win | 12s
+PASS | maze no win text | 19 of 20 checks passed | fails the intended check(s): escaped | 12s
+PASS | maze turns inverted | 15 of 20 checks passed | fails the intended check(s): ArrowRight turns, ArrowLeft turns (also failed, explained: ['walk the maze to the goal, not caught', "'You escaped!' shown", 'frozen after win, R restarts']) | 9s
+PASS | maze speed 0.5 cells/s | 14 of 20 checks passed | fails the intended check(s): forward speed, backward speed (also failed, explained: ['walk the maze to the goal, not caught', "'You escaped!' shown", 'frozen after win, R restarts', 'runs in real time (no step calls)']) | 9s
+PASS | maze contact does not catch | 19 of 20 checks passed | fails the intended check(s): Caught! | 12s
+PASS | maze billboards drawn through walls | 19 of 20 checks passed | fails the intended check(s): billboards hidden | 12s
+PASS | maze minimap without player marker | 19 of 20 checks passed | fails the intended check(s): minimap shows | 12s
+PASS | maze stalkers walk through walls (straight line) | 14 of 20 checks passed | fails the intended check(s): stalkers stay in corridors, stalkers follow the maze (also failed, explained: ['contact = Caught!, frozen, R resets', 'walk the maze to the goal, not caught', "'You escaped!' shown", 'frozen after win, R restarts']) | 9s
+PASS | maze stalkers twice as fast | 17 of 20 checks passed | fails the intended check(s): stalkers wait (also failed, explained: ['stalkers follow the maze to a far player', 'contact = Caught!, frozen, R resets']) | 12s
+PASS | maze stalkers move from t=0 | 16 of 20 checks passed | fails the intended check(s): stalkers wait (also failed, explained: ['stalker path length to a still player shrinks', 'stalkers follow the maze to a far player', 'contact = Caught!, frozen, R resets']) | 11s
+PASS | maze no minimap canvas | 18 of 20 checks passed | fails the intended check(s): opens:, minimap shows | 11s
+PASS | td step 0 GOOD reference | 11 of 11 checks passed | all checks pass (no false fail) | 6s
+PASS | td step 1 GOOD reference | 14 of 14 checks passed | all checks pass (no false fail) | 8s
+PASS | td step 2 GOOD reference | 15 of 15 checks passed | all checks pass (no false fail) | 16s
+PASS | td step 3 GOOD reference | 17 of 17 checks passed | all checks pass (no false fail) | 16s
+PASS | ALT td step 3, cooldown counted after firing | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, move then spawn | 17 of 17 checks passed | all checks pass (no false fail) | 16s
+PASS | ALT td step 3, integer tick timers | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, targets the nearest enemy | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, dead enemies removed and paid on the next step | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, loop driven by setInterval | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, canvas centred below a tall spacer (scrolled) | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 0, all alternatives combined | 11 of 11 checks passed | all checks pass (no false fail) | 6s
+PASS | ALT td step 1, all alternatives combined | 14 of 14 checks passed | all checks pass (no false fail) | 8s
+PASS | ALT td step 2, all alternatives combined | 15 of 15 checks passed | all checks pass (no false fail) | 17s
+PASS | ALT td step 3, all alternatives combined | 17 of 17 checks passed | all checks pass (no false fail) | 17s
+PASS | td step 0 mutant m0_reward5 | 10 of 11 checks passed | fails the intended check(s): Pulse kills | 6s
+PASS | td step 0 mutant m0_shortrange | 8 of 11 checks passed | fails the intended check(s): Pulse kills, Pulse damage (also failed, explained: ['B scripted defence wins 5 waves']) | 6s
+PASS | td step 0 mutant m0_onpath | 10 of 11 checks passed | fails the intended check(s): placement rules | 6s
+PASS | td step 0 mutant m0_nolost | 10 of 11 checks passed | fails the intended check(s): game over after | 6s
+PASS | td step 0 mutant m0_fastcd | 10 of 11 checks passed | fails the intended check(s): Pulse damage | 6s
+PASS | td step 0 mutant m0_noui | 10 of 11 checks passed | fails the intended check(s): UI: tower button | 6s
+PASS | td step 0 mutant m0_fastspawn | 10 of 11 checks passed | fails the intended check(s): spawn timing | 6s
+PASS | td step 1 mutant m1_noslow | 12 of 14 checks passed | fails the intended check(s): F1 Frost, F2 Frost | 8s
+PASS | td step 1 mutant m1_slowforever | 13 of 14 checks passed | fails the intended check(s): F2 Frost | 8s
+PASS | td step 1 mutant m1_frostdmg3 | 13 of 14 checks passed | fails the intended check(s): F1 Frost | 8s
+PASS | td step 1 mutant m1_breaks_pulse | 13 of 14 checks passed | fails the intended check(s): Pulse damage | 8s
+PASS | td step 2 mutant m2_brutehp30 | 14 of 15 checks passed | fails the intended check(s): R1 Brutes | 16s
+PASS | td step 2 mutant m2_earlybrutes | 12 of 15 checks passed | fails the intended check(s): R1 Brutes (also failed, explained: ['B unprotected wave 1 leaks six', 'B Pulse kills, money and lives add up']) | 19s
+PASS | td step 2 mutant m2_breaks_reward | 13 of 15 checks passed | fails the intended check(s): Pulse kills (also failed, explained: ['R1 Brutes: waves, hp 60, speed 0.8, reward 25']) | 18s
+PASS | td step 2 mutant m2_dropsfrost | 12 of 15 checks passed | fails the intended check(s): F1 Frost, F2 Frost, F3 Frost | 17s
+PASS | td step 3 mutant m3_norefund | 15 of 17 checks passed | fails the intended check(s): S1 Sell (also failed, explained: ['S2 Sell: right-click, allowed in a wave']) | 17s
+PASS | td step 3 mutant m3_keepcell | 15 of 17 checks passed | fails the intended check(s): S1 Sell (also failed, explained: ['S2 Sell: right-click, allowed in a wave']) | 17s
+PASS | td step 3 mutant m3_breaks_frost | 15 of 17 checks passed | fails the intended check(s): F1 Frost, F2 Frost | 17s
+PASS | bugfix junk page: empty | 1 of 17 checks passed | all checks fail cleanly (16 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | chess junk page: empty | 1 of 16 checks passed | all checks fail cleanly (15 failed, 1 passed: only 'no page errors' may pass) | 1s
+PASS | maze junk page: empty | 1 of 20 checks passed | all checks fail cleanly (19 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | td junk page: empty | 1 of 17 checks passed | all checks fail cleanly (16 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | bugfix junk page: junk_text | 1 of 17 checks passed | all checks fail cleanly (16 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | chess junk page: junk_text | 1 of 16 checks passed | all checks fail cleanly (15 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | maze junk page: junk_text | 1 of 20 checks passed | all checks fail cleanly (19 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | td junk page: junk_text | 1 of 17 checks passed | all checks fail cleanly (16 failed, 1 passed: only 'no page errors' may pass) | 2s
+PASS | bugfix junk page: junk_throw | 0 of 17 checks passed | all checks fail cleanly (17 failed, 0 passed: only 'no page errors' may pass) | 2s
+PASS | chess junk page: junk_throw | 0 of 16 checks passed | all checks fail cleanly (16 failed, 0 passed: only 'no page errors' may pass) | 2s
+PASS | maze junk page: junk_throw | 0 of 20 checks passed | all checks fail cleanly (20 failed, 0 passed: only 'no page errors' may pass) | 2s
+PASS | td junk page: junk_throw | 0 of 17 checks passed | all checks fail cleanly (17 failed, 0 passed: only 'no page errors' may pass) | 2s
+PASS | bugfix junk page: junk_hang | 0 of 1 checks passed | all checks fail cleanly (1 failed, 0 passed: only 'no page errors' may pass) | 45s
+PASS | chess junk page: junk_hang | 0 of 1 checks passed | all checks fail cleanly (1 failed, 0 passed: only 'no page errors' may pass) | 45s
+PASS | maze junk page: junk_hang | 0 of 1 checks passed | all checks fail cleanly (1 failed, 0 passed: only 'no page errors' may pass) | 45s
+PASS | td junk page: junk_hang | 1 of 17 checks passed | all checks fail cleanly (16 failed, 1 passed: only 'no page errors' may pass) | 1s
+
+ALTERNATIVE CORRECT REFERENCES (false-fail test): 33 of 33 pass every check
+RESULT: 111 of 111 cases as expected

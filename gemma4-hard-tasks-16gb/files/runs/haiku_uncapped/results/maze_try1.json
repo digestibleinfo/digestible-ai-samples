@@ -1,0 +1,138 @@
+{
+ "build": "maze_try1",
+ "model": "haiku-5-5-claude-code",
+ "failed": false,
+ "steps": [
+  {
+   "step": "maze",
+   "results": [
+    {
+     "name": "opens: 3D canvas first, minimap canvas second, state shape",
+     "ok": true,
+     "detail": "canvas sizes [640, 360] and [294, 210], apart True, state shape ok True, errors 0",
+     "seconds": 0.0
+    },
+    {
+     "name": "start cell, facing, stalkers on their cells",
+     "ok": true,
+     "detail": "start 4.50,4.50 angle 0.000 t 0.00, stalkers [(1.5, 7.5), (7.5, 7.5), (1.5, 1.5)] (want 4.5,4.5,0 and [(1.5, 7.5), (7.5, 7.5), (1.5, 1.5)])",
+     "seconds": 0.0
+    },
+    {
+     "name": "forward speed 2-4 cells/s",
+     "ok": true,
+     "detail": "forward speed 3.00 cells/s along +x (allowed 2.0 to 4.0)",
+     "seconds": 0.0
+    },
+    {
+     "name": "backward speed",
+     "ok": true,
+     "detail": "backward speed 3.00 cells/s toward smaller x",
+     "seconds": 0.0
+    },
+    {
+     "name": "ArrowRight turns right (angle up)",
+     "ok": true,
+     "detail": "ArrowRight turn rate 2.20 rad/s (angle must increase; allowed 1.5 to 3.0)",
+     "seconds": 0.0
+    },
+    {
+     "name": "ArrowLeft turns left (angle down)",
+     "ok": true,
+     "detail": "ArrowLeft turn rate -2.20 rad/s (angle must decrease; allowed -3.0 to -1.5)",
+     "seconds": 0.0
+    },
+    {
+     "name": "walls block movement",
+     "ok": true,
+     "detail": "4 runs of 4 s into the four room walls, never inside a wall cell",
+     "seconds": 0.4
+    },
+    {
+     "name": "3D view: flat ceiling/floor, perspective, no fisheye",
+     "ok": true,
+     "detail": "wall 104px at 3.5 cells, 144px at 2.5 (must grow >15%); edge columns 104/104 vs centre 104 (within 6%, no fisheye); ceiling (42, 58, 77) floor (90, 74, 54)",
+     "seconds": 0.1
+    },
+    {
+     "name": "stalkers wait 20 s then walk 1.2 cells/s",
+     "ok": true,
+     "detail": "at 19.5 s stalkers still at their cells: True; 1.0 s after the 20 s delay they moved [1.22, 1.22, 1.22] cells (want 1.20 each)",
+     "seconds": 0.2
+    },
+    {
+     "name": "stalkers stay in corridors on centre lines",
+     "ok": true,
+     "detail": "35 samples x 3 stalkers: always on a floor cell and on a centre line",
+     "seconds": 0.0
+    },
+    {
+     "name": "stalker path length to a still player shrinks",
+     "ok": true,
+     "detail": "path length to the player never grows and shrinks by 2+ cells in 2 s for all three",
+     "seconds": 0.0
+    },
+    {
+     "name": "stalkers follow the maze to a far player",
+     "ok": true,
+     "detail": "over 54 s through the maze the three path lengths shrank by [65, 65, 65] cells (want about 65 each), never in a wall",
+     "seconds": 0.4
+    },
+    {
+     "name": "contact = Caught!, frozen, R resets",
+     "ok": true,
+     "detail": "caught at 24.0 s: False (want False); by 25.2 s: True (want True), 'Caught!' shown True; movement frozen True; R resets stalkers, clock and message True",
+     "seconds": 0.0
+    },
+    {
+     "name": "billboards hidden behind walls, visible in the open",
+     "ok": true,
+     "detail": "stalker behind the wall changes 0 pixels (want about 0); same stalker in open sight 2 cells ahead changes 16704 (want 400+)",
+     "seconds": 0.1
+    },
+    {
+     "name": "minimap shows walls, floor, player and stalkers",
+     "ok": true,
+     "detail": "0 map cells with the wrong colour (every wall one colour, every floor cell one other colour); markers for player and 3 stalkers True; marker follows the player to a new cell True",
+     "seconds": 0.0
+    },
+    {
+     "name": "walk the maze to the goal, not caught",
+     "ok": true,
+     "detail": "walked the 78-cell route with the stalkers active: won=True, caught=False, game time 41 s, closest stalker was 33 cells behind",
+     "seconds": 6.6
+    },
+    {
+     "name": "'You escaped!' shown",
+     "ok": true,
+     "detail": "text 'You escaped!' on the page: True",
+     "seconds": 0.0
+    },
+    {
+     "name": "frozen after win, R restarts",
+     "ok": true,
+     "detail": "movement frozen after winning: True; R restores start, clock, stalkers, won false, message gone: True",
+     "seconds": 0.0
+    },
+    {
+     "name": "runs in real time (no step calls)",
+     "ok": true,
+     "detail": "in 1 s of real time without step(): moved 2.95 cells, game clock +0.98 s",
+     "seconds": 1.0
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 20,
+    "total": 20,
+    "failed": []
+   }
+  }
+ ],
+ "checked": "2026-12-01 22:09:58"
+}

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ember Gate</title>
+    <style>
+        body {
+            background: #222;
+            color: #eee;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        #game-container {
+            position: relative;
+        }
+        canvas {
+            background: #333;
+            border: 2px solid #555;
+            display: block;
+            cursor: crosshair;
+        }
+        #ui {
+            margin-top: 15px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        .stats {
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            background: #444;
+            color: white;
+            border: 1px solid #666;
+        }
+        button:hover { background: #555; }
+        button:active { background: #333; }
+        button.selected {
+            border-color: #ffaa00;
+            background: #664400;
+        }
+        #msg {
+            margin-top: 10px;
+            font-size: 1.5rem;
+            height: 2rem;
+            color: #ffaa00;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="768" height="480"></canvas>
+    </div >
+
+    <div id="ui">
+        <div class="stats">
+            Money: $<span id="money-display">100</span> | 
+            Lives: <span id="lives-display">10</span> | 
+            Wave: <span id="wave-display">0</span>/5
+        </div>
+        <button data-tower="pulse">Pulse Tower ($50)</button>
+        <button data-tower="frost">Frost Tower ($70)</button>
+        <button data-action="start-wave">Start Next Wave</button>
+    </div>
+
+    <div id="msg"></div>
+
+<script>
+/** 
+ * EMBER GATE - CORE LOGIC
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const cellSize = 48;
+const cols = 16;
+const rows = 10;
+
+// Game State
+let stateObj = {
+    status: "playing", // playing, won, lost
+    money: 100,
+    lives: 10,
+    wave: 0,
+    waveActive: false,
+    kills: 0,
+    towers: [],
+    enemies: [],
+    nextEnemyId: 0
+};
+
+// Path configuration
+const pathWaypoints = [
+    {c: 0, r: 2}, {c: 7, r: 2}, {c: 7, r: 7}, {c: 12, r: 7}, {c: 12, r: 3}, {c: 15, r: 3}
+];
+const pathCells = new Set();
+
+// Internal simulation vars
+let waveSpawnTimer = 0;
+let waveEnemiesToSpawn = 0;
+let waveEnemiesSpawned = 0;
+let selectedTowerType = null;
+let towerCooldowns = {}; // towerIndex -> timestamp (in frames)
+
+function initPath() {
+    pathCells.clear();
+    for (let i = 0; i < pathWaypoints.length - 1; i++) {
+        const start = pathWaypoints[i];
+        const end = pathWaypoints[i+1];
+        
+        if (start.c === end.c) {
+            const rMin = Math.min(start.r, end.r);
+            const rMax = Math.max(start.r, end.r);
+            for(let r = rMin; r <= rMax; r++) pathCells.add(`${start.c},${r}`);
+        } else if (start.r === end.r) {
+            const cMin = Math.min(start.c, end.c);
+            const cMax = Math.max(start.c, end.c);
+            for(let c = cMin; c <= cMax; c++) pathCells.add(`${c},${start.r}`);
+        }
+    }
+}
+
+// Setup simulation step
+function simulationStep() {
+    if (stateObj.status !== "playing") return;
+
+    // 1. Handle Wave Spawning
+    if (stateObj.waveActive) {
+        waveSpawnTimer++;
+        if (waveEnemiesSpawned < waveEnemiesToSpawn && waveSpawnTimer >= 72) { // 72 frames = 1.2s @ 60fps
+            spawnEnemy();
+            waveEnemiesSpawned++;
+            waveSpawnTimer = 0;
+        }
+
+        if (waveEnemiesSpawned >= waveEnemiesToSpawn && stateObj.enemies.length === 0) {
+            stateObj.waveActive = false;
+            if (stateObj.wave === 5) {
+                if (stateObj.lives > 0) stateObj.status = "won";
+            }
+        }
+    }
+
+    // 2. Move Enemies
+    const now = Date.now();
+    for (let i = stateObj.enemies.length - 1; i >= 0; i--) {
+        const e = stateObj.enemies[i];
+        
+        // Check if slowed
+        let currentSpeed = 1.5;
+        if (e.slowUntil && now < e.slowUntil) {
+            currentSpeed *= 0.5;
+        }
+
+        e.progress += (currentSpeed / 60); 
+        
+        let pos = getPathPosition(e.progress);
+        e.x = pos.x;
+        e.y = pos.y;
+
+        if (e.progress >= 1) {
+            stateObj.lives--;
+            stateObj.enemies.splice(i, 1);
+            if (stateObj.lives <= 0) {
+                stateObj.lives = 0;
+                stateObj.status = "lost";
+            }
+            continue;
+        }
+    }
+
+    // 3. Tower Firing
+    stateObj.towers.forEach((t, idx) => {
+        if (towerCooldowns[idx] > 0) {
+            towerCooldowns[idx]--;
+            return;
+        }
+
+        let bestEnemy = null;
+        let maxProgress = -1;
+
+        stateObj.enemies.forEach(e => {
+            const dist = Math.sqrt(Math.pow(e.x - (t.col + 0.5), 2) + Math.pow(e.y - (t.row + 0.5), 2));
+            
+            // Range logic
+            let range = 2.5;
+            if (t.type === "frost") range = 2.0;
+
+            if (dist <= range) {
+                if (e.progress > maxProgress) {
+                    maxProgress = e.progress;
+                    bestEnemy = e;
+                }
+            }
+        });
+
+        if (bestEnemy) {
+            if (t.type === "pulse") {
+                bestEnemy.hp -= 5;
+                towerCooldowns[idx] = 30; // 0.5s
+            } else if (t.type === "frost") {
+                bestEnemy.hp -= 1;
+                bestEnemy.slowUntil = Date.now() + 2000; // 2 seconds from latest hit
+                towerCooldowns[idx] = 30; // 0.5s
+            }
+            
+            if (bestEnemy.hp <= 0) {
+                const eIdx = stateObj.enemies.indexOf(bestEnemy);
+                if (eIdx > -1) {
+                    stateObj.enemies.splice(eIdx, 1);
+                    stateObj.money += 10;
+                    stateObj.kills++;
+                }
+            }
+        }
+    });
+}
+
+function getPathPosition(progress) {
+    const totalSegments = pathWaypoints.length - 1;
+    const segmentIdx = Math.min(Math.floor(progress * totalSegments), totalSegments - 1);
+    const segProgress = (progress * totalSegments) - segmentIdx;
+
+    const start = pathWaypoints[segmentIdx];
+    const end = pathWaypoints[segmentIdx + 1];
+
+    const startX = start.c + 0.5;
+    const startY = start.r + 0.5;
+    const endX = end.c + 0.5;
+    const endY = end.r + 0.5;
+
+    return {
+        x: startX + (endX - startX) * segProgress,
+        y: startY + (endY - startY) * segProgress
+    };
+}
+
+function spawnEnemy() {
+    stateObj.enemies.push({
+        id: stateObj.nextEnemyId++,
+        type: "crawler",
+        x: 0.5,
+        y: 2.5,
+        hp: 20,
+        progress: 0,
+        slowUntil: 0
+    });
+}
+
+/** 
+ * PUBLIC API 
+ */
+window.td = {
+    state: () => ({
+        status: stateObj.status,
+        money: stateObj.money,
+        lives: stateObj.lives,
+        wave: stateObj.wave,
+        waveActive: stateObj.waveActive,
+        kills: stateObj.kills,
+        towers: stateObj.towers.map(t => ({...t})),
+        enemies: stateObj.enemies.map(e => ({id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp}))
+    }),
+    step: (n) => {
+        for(let i=0; i<n; i++) simulationStep();
+    },
+    place: (col, row, type) => {
+        if (stateObj.status !== "playing") return false;
+        
+        const costs = { "pulse": 50, "frost": 70 };
+        const cost = costs[type] || 999;
+
+        if (stateObj.money < cost) return false;
+        if (pathCells.has(`${col},${row}`)) return false;
+        if (stateObj.towers.some(t => t.col === col && t.row === row)) return false;
+
+        stateObj.money -= cost;
+        stateObj.towers.push({col, row, type});
+        return true;
+    },
+    startWave: () => {
+        if (stateObj.waveActive || stateObj.status !== "playing" || stateObj.wave >= 5) return false;
+        stateObj.wave++;
+        stateObj.waveActive = true;
+        stateObj.waveEnemiesToSpawn = 4 + 2 * stateObj.wave;
+        stateObj.waveEnemiesSpawned = 0;
+        stateObj.waveSpawnTimer = 0;
+        return true;
+    },
+    reset: () => {
+        stateObj.status = "playing";
+        stateObj.money = 100;
+        stateObj.lives = 10;
+        stateObj.wave = 0;
+        stateObj.waveActive = false;
+        stateObj.kills = 0;
+        stateObj.towers = [];
+        stateObj.enemies = [];
+        stateObj.nextEnemyId = 0;
+        towerCooldowns = {};
+    }
+};
+
+/**
+ * RENDERING & LOOP
+ */
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw Grid/Path
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            ctx.strokeStyle = "#444";
+            ctx.strokeRect(c * cellSize, r * cellSize, cellSize, cellSize);
+            
+            if (pathCells.has(`${c},${r}`)) {
+                ctx.fillStyle = "#554433";
+                ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
+            }
+        }
+    }
+
+    // Draw Path line
+    ctx.beginPath();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#776655";
+    pathWaypoints.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.c * cellSize + cellSize/2, p.r * cellSize + cellSize/2);
+        else ctx.lineTo(p.c * cellSize + cellSize/2, p.r * cellSize + cellSize/2);
+    });
+    ctx.stroke();
+
+    // Draw Towers
+    stateObj.towers.forEach(t => {
+        if (t.type === "pulse") ctx.fillStyle = "#00ffff";
+        else if (t.type === "frost") ctx.fillStyle = "#00ccff";
+        
+        ctx.beginPath();
+        ctx.arc(t.col * cellSize + cellSize/2, t.row * cellSize + cellSize/2, 15, 0, Math.PI*2);
+        ctx.fill();
+    });
+
+    // Draw Enemies
+    const now = Date.now();
+    stateObj.enemies.forEach(e => {
+        // Color based on speed (blue tint if slowed)
+        if (e.slowUntil && now < e.slowUntil) {
+            ctx.fillStyle = "#4444ff";
+        } else {
+            ctx.fillStyle = "#ff4444";
+        }
+
+        ctx.beginPath();
+        ctx.rect(e.x * cellSize - 10, e.y * cellSize - 10, 20, 20);
+        ctx.fill();
+        // HP bar
+        ctx.fillStyle = "green";
+        ctx.fillRect(e.x * cellSize - 10, e.y * cellSize - 15, (e.hp / 20) * 20, 3);
+    });
+
+    // UI Overlays
+    document.getElementById('money-display').innerText = stateObj.money;
+    document.getElementById('lives-display').innerText = stateObj.lives;
+    document.getElementById('wave-display').innerText = stateObj.wave;
+
+    const msgEl = document.getElementById('msg');
+    if (stateObj.status === "won") msgEl.innerText = "YOU WON!";
+    else if (stateObj.status === "lost") msgEl.innerText = "GAME OVER";
+    else msgEl.innerText = "";
+}
+
+function gameLoop() {
+    simulationStep();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// Input Handling
+canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const col = Math.floor(x / cellSize);
+    const row = Math.floor(y / cellSize);
+
+    if (selectedTowerType) {
+        window.td.place(col, row, selectedTowerType);
+    }
+});
+
+document.querySelectorAll('[data-tower]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-tower]').forEach(b => b.classList.remove('selected'));
+        const type = btn.getAttribute('data-tower');
+        if (selectedTowerType === type) {
+            selectedTowerType = null;
+        } else {
+            selectedTowerType = type;
+            btn.classList.add('selected');
+        }
+    });
+});
+
+document.querySelector('[data-action="start-wave"]').addEventListener('click', () => {
+    window.td.startWave();
+});
+
+// Initialize
+initPath();
+gameLoop();
+
+</script>
+</body>
+</html>

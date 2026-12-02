@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Gate</title>
+<style>
+  body {
+    margin: 0;
+    background: #1b1410;
+    color: #f3e6d3;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 12px;
+  }
+  h1 { margin: 0; font-size: 28px; color: #ffb347; letter-spacing: 3px; }
+  #hud { display: flex; gap: 24px; font-size: 18px; flex-wrap: wrap; justify-content: center; }
+  #hud b { color: #ffd27f; }
+  canvas {
+    display: block;
+    width: 768px;
+    height: 480px;
+    border: 2px solid #5a3b25;
+    background: #000;
+    cursor: pointer;
+  }
+  #controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  button {
+    font: inherit;
+    padding: 8px 14px;
+    background: #3a2619;
+    color: #f3e6d3;
+    border: 1px solid #8a5a33;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  button:hover { background: #4d3220; }
+  button.selected { background: #8a4b12; border-color: #ffb347; }
+  #msg { min-height: 22px; font-style: italic; color: #ffb347; text-align: center; }
+  #help { font-size: 14px; color: #bca78c; max-width: 768px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>EMBER GATE</h1>
+<div id="hud">
+  <span>Money: <b id="money">0</b></span>
+  <span>Lives: <b id="lives">0</b></span>
+  <span>Wave: <b id="wave">0 / 5</b></span>
+  <span>Kills: <b id="kills">0</b></span>
+  <span>Status: <b id="status">Playing</b></span>
+</div>
+<canvas id="board" width="768" height="480"></canvas>
+<div id="controls">
+  <button type="button" data-tower="pulse">Pulse Tower (50)</button>
+  <button type="button" data-tower="frost">Frost Tower (70)</button>
+  <button type="button" data-action="start-wave">Start Wave</button>
+  <button type="button" data-action="reset">Restart</button>
+</div>
+<div id="msg">Select a tower, then click a cell to build it.</div>
+<div id="help">Pulse towers fire at the enemy farthest along the path within 2.5 cells. Frost towers chill the enemy farthest along the path within 2.0 cells, halving its speed for 2 seconds after each hit. Crawlers pay 10 money each. From wave 3 on, each wave ends with 2 brutes, which have 60 HP, pay 25 money each and cost 1 life if they leak.</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Constants ----
+  const COLS = 16, ROWS = 10, CELL = 48, W = 768, H = 480;
+  const WAYPOINTS = [[0, 2], [7, 2], [7, 7], [12, 7], [12, 3], [15, 3]];
+  const STEP = 1 / 60;
+  const START_MONEY = 100, START_LIVES = 10;
+  const SHOT_LINE_STEPS = 6;
+  const SLOW_FACTOR = 0.5;
+  const TOWER_TYPES = {
+    pulse: {
+      label: "Pulse tower",
+      cost: 50,
+      range: 2.5,
+      damage: 5,
+      cooldownSteps: 30,   // 0.5 s
+      slowSteps: 0,        // no slow
+      base: "#4b3524", color: "#ff7a1a", core: "#ffd27f", shot: "#ffcc66"
+    },
+    frost: {
+      label: "Frost tower",
+      cost: 70,
+      range: 2.0,
+      damage: 1,
+      cooldownSteps: 30,   // 0.5 s
+      slowSteps: 120,      // 2.0 s, restarted by every hit
+      base: "#243a4e", color: "#5fb8e8", core: "#e8f8ff", shot: "#9fe3ff"
+    }
+  };
+  const ENEMY_TYPES = {
+    crawler: { label: "Crawler", hp: 20, speed: 1.5, reward: 10 },
+    brute:   { label: "Brute",   hp: 60, speed: 0.8, reward: 25 }
+  };
+  const BRUTE_FIRST_WAVE = 3;
+  const BRUTES_PER_WAVE = 2;
+  const SPAWN_GAP = 72;              // 1.2 s
+  const WAVE_COUNT = 5;
+
+  function isTowerType(type) {
+    return Object.prototype.hasOwnProperty.call(TOWER_TYPES, type);
+  }
+
+  // ---- Path geometry ----
+  const segs = [];
+  const pathCells = new Set();
+  let PATH_LENGTH = 0;
+  for (let i = 0; i < WAYPOINTS.length - 1; i++) {
+    const a = WAYPOINTS[i], b = WAYPOINTS[i + 1];
+    const len = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    segs.push({ ax: a[0] + 0.5, ay: a[1] + 0.5, bx: b[0] + 0.5, by: b[1] + 0.5, start: PATH_LENGTH, len });
+    PATH_LENGTH += len;
+    const dc = Math.sign(b[0] - a[0]), dr = Math.sign(b[1] - a[1]);
+    let c = a[0], r = a[1];
+    pathCells.add(c + "," + r);
+    while (c !== b[0] || r !== b[1]) {
+      c += dc; r += dr;
+      pathCells.add(c + "," + r);
+    }
+  }
+
+  // Position in cell units for distance d along the path
+  function posAt(d) {
+    if (d <= 0) return { x: segs[0].ax, y: segs[0].ay };
+    for (const s of segs) {
+      if (d <= s.start + s.len) {
+        const t = (d - s.start) / s.len;
+        return { x: s.ax + (s.bx - s.ax) * t, y: s.ay + (s.by - s.ay) * t };
+      }
+    }
+    const last = segs[segs.length - 1];
+    return { x: last.bx, y: last.by };
+  }
+
+  // ---- Game state ----
+  let st;
+  function freshState() {
+    return {
+      status: "playing",
+      money: START_MONEY,
+      lives: START_LIVES,
+      wave: 0,
+      waveActive: false,
+      kills: 0,
+      towers: [],
+      enemies: [],
+      nextId: 1,
+      total: 0,      // enemies in the current wave
+      crawlers: 0,   // crawlers in the current wave (spawned first)
+      brutes: 0,     // brutes in the current wave (spawned last)
+      spawned: 0,    // enemies of the current wave already spawned
+      spawnCd: 0     // steps until next spawn
+    };
+  }
+  st = freshState();
+
+  function nextSpawnType() {
+    return st.spawned < st.crawlers ? "crawler" : "brute";
+  }
+
+  function spawnEnemy(type) {
+    const def = ENEMY_TYPES[type];
+    st.enemies.push({ id: st.nextId++, type, d: 0, hp: def.hp, maxHp: def.hp, slowSteps: 0 });
+    st.spawned++;
+  }
+
+  function placeError(col, row, type) {
+    if (st.status !== "playing") return "The game is over.";
+    if (!isTowerType(type)) return "Unknown tower type.";
+    if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || col >= COLS || row < 0 || row >= ROWS)
+      return "Outside the board.";
+    if (pathCells.has(col + "," + row)) return "Enemies walk that path.";
+    if (st.towers.some(t => t.col === col && t.row === row)) return "Cell already has a tower.";
+    if (st.money < TOWER_TYPES[type].cost) return "Not enough money.";
+    return null;
+  }
+
+  function startWaveError() {
+    if (st.status !== "playing") return "The game is over.";
+    if (st.waveActive) return "A wave is already running.";
+    if (st.wave >= WAVE_COUNT) return "All waves have been started.";
+    return null;
+  }
+
+  // ---- Simulation ----
+  function stepOnce() {
+    if (st.status !== "playing") return;
+
+    // 1. Spawning
+    if (st.waveActive && st.spawned < st.total) {
+      st.spawnCd--;
+      if (st.spawnCd <= 0) {
+        spawnEnemy(nextSpawnType());
+        st.spawnCd = SPAWN_GAP;
+      }
+    }
+
+    // 2. Movement (slowed enemies move at half speed)
+    for (const e of st.enemies) {
+      const speed = e.slowSteps > 0 ? SLOW_FACTOR : 1;
+      e.d += ENEMY_TYPES[e.type].speed * STEP * speed;
+      if (e.slowSteps > 0) e.slowSteps--;
+    }
+
+    // 3. Leaks
+    let leaks = 0;
+    st.enemies = st.enemies.filter(e => {
+      if (e.d >= PATH_LENGTH) { leaks++; return false; }
+      return true;
+    });
+    if (leaks) {
+      st.lives -= leaks;
+      if (st.lives <= 0) {
+        st.lives = 0;
+        st.status = "lost";
+        st.waveActive = false;
+        return;
+      }
+    }
+
+    // 4. Towers fire
+    for (const t of st.towers) {
+      const def = TOWER_TYPES[t.type];
+      if (t.shot) {
+        t.shot.steps--;
+        if (t.shot.steps <= 0) t.shot = null;
+      }
+      if (t.cd > 0) t.cd--;
+      if (t.cd > 0) continue;
+
+      let best = null;
+      const tx = t.col + 0.5, ty = t.row + 0.5;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        const p = posAt(e.d);
+        if (Math.hypot(p.x - tx, p.y - ty) <= def.range && (!best || e.d > best.d)) best = e;
+      }
+      if (best) {
+        best.hp -= def.damage;
+        if (def.slowSteps > 0) best.slowSteps = def.slowSteps;   // restarts, does not stack
+        t.cd = def.cooldownSteps;
+        const p = posAt(best.d);
+        t.shot = { x: p.x, y: p.y, steps: SHOT_LINE_STEPS, color: def.shot };
+      }
+    }
+
+    // 5. Remove the dead
+    const dead = st.enemies.filter(e => e.hp <= 0);
+    if (dead.length) {
+      st.enemies = st.enemies.filter(e => e.hp > 0);
+      st.kills += dead.length;
+      for (const e of dead) st.money += ENEMY_TYPES[e.type].reward;
+    }
+
+    // 6. Wave end
+    if (st.waveActive && st.spawned >= st.total && st.enemies.length === 0) {
+      st.waveActive = false;
+      if (st.wave >= WAVE_COUNT) st.status = "won";
+    }
+  }
+
+  // ---- Test interface ----
+  window.td = {
+    state: function () {
+      return {
+        status: st.status,
+        money: st.money,
+        lives: st.lives,
+        wave: st.wave,
+        waveActive: st.waveActive,
+        kills: st.kills,
+        towers: st.towers.map(t => ({ col: t.col, row: t.row, type: t.type })),
+        enemies: st.enemies.map(e => {
+          const p = posAt(e.d);
+          return { id: e.id, type: e.type, x: p.x, y: p.y, hp: e.hp, slowed: e.slowSteps > 0 };
+        })
+      };
+    },
+    step: function (n) {
+      for (let i = 0; i < n; i++) stepOnce();
+    },
+    place: function (col, row, type) {
+      if (placeError(col, row, type) !== null) return false;
+      st.money -= TOWER_TYPES[type].cost;
+      st.towers.push({ col, row, type, cd: 0, shot: null });
+      return true;
+    },
+    startWave: function () {
+      if (startWaveError() !== null) return false;
+      st.wave++;
+      st.waveActive = true;
+      st.crawlers = 4 + 2 * st.wave;
+      st.brutes = st.wave >= BRUTE_FIRST_WAVE ? BRUTES_PER_WAVE : 0;
+      st.total = st.crawlers + st.brutes;
+      st.spawned = 0;
+      spawnEnemy(nextSpawnType());  // first enemy appears at once
+      st.spawnCd = SPAWN_GAP;
+      return true;
+    },
+    reset: function () {
+      st = freshState();
+    }
+  };
+
+  // ---- Rendering and UI ----
+  const canvas = document.getElementById("board");
+  const ctx = canvas.getContext("2d");
+  const moneyEl = document.getElementById("money");
+  const livesEl = document.getElementById("lives");
+  const waveEl = document.getElementById("wave");
+  const killsEl = document.getElementById("kills");
+  const statusEl = document.getElementById("status");
+  const msgEl = document.getElementById("msg");
+
+  let selectedType = null;
+  let hover = null;
+
+  function setMsg(text) { msgEl.textContent = text; }
+
+  function cellFromEvent(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (canvas.width / r.width);
+    const y = (e.clientY - r.top) * (canvas.height / r.height);
+    return { col: Math.floor(x / CELL), row: Math.floor(y / CELL) };
+  }
+
+  canvas.addEventListener("mousemove", function (e) {
+    hover = cellFromEvent(e);
+  });
+  canvas.addEventListener("mouseleave", function () {
+    hover = null;
+  });
+  canvas.addEventListener("click", function (e) {
+    const c = cellFromEvent(e);
+    if (!selectedType) {
+      setMsg("Select a tower first.");
+      return;
+    }
+    const err = placeError(c.col, c.row, selectedType);
+    if (err === null) {
+      window.td.place(c.col, c.row, selectedType);
+      setMsg(TOWER_TYPES[selectedType].label + " built.");
+    } else {
+      setMsg(err);
+    }
+  });
+
+  document.querySelectorAll("[data-tower]").forEach(btn => {
+    btn.addEventListener("click", function () {
+      selectedType = btn.getAttribute("data-tower");
+      setMsg("Click a grid cell to build a " + selectedType + " tower.");
+    });
+  });
+
+  document.querySelectorAll("[data-action]").forEach(btn => {
+    btn.addEventListener("click", function () {
+      const action = btn.getAttribute("data-action");
+      if (action === "start-wave") {
+        const err = startWaveError();
+        if (err === null) {
+          window.td.startWave();
+          setMsg("Wave " + st.wave + " started.");
+        } else {
+          setMsg(err);
+        }
+      } else if (action === "reset") {
+        window.td.reset();
+        setMsg("Game restarted.");
+      }
+    });
+  });
+
+  function draw() {
+    // Background and cells
+    ctx.fillStyle = "#2d3a22";
+    ctx.fillRect(0, 0, W, H);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const onPath = pathCells.has(c + "," + r);
+        ctx.fillStyle = onPath ? "#b08a5a" : ((c + r) % 2 ? "#34452a" : "#303f27");
+        ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+      }
+    }
+
+    // Grid lines
+    ctx.strokeStyle = "rgba(0,0,0,0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= COLS; c++) { ctx.moveTo(c * CELL + 0.5, 0); ctx.lineTo(c * CELL + 0.5, H); }
+    for (let r = 0; r <= ROWS; r++) { ctx.moveTo(0, r * CELL + 0.5); ctx.lineTo(W, r * CELL + 0.5); }
+    ctx.stroke();
+
+    // Entrance marker
+    ctx.fillStyle = "#5c4a2a";
+    ctx.fillRect(2, 2 * CELL + 2, 6, CELL - 4);
+
+    // Ember gate at the exit
+    const gx = 15 * CELL, gy = 3 * CELL;
+    const grad = ctx.createRadialGradient(gx + CELL / 2, gy + CELL / 2, 4, gx + CELL / 2, gy + CELL / 2, CELL * 0.7);
+    grad.addColorStop(0, "#ffd27f");
+    grad.addColorStop(0.5, "#ff6a00");
+    grad.addColorStop(1, "#5a1a00");
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx + 4, gy + 4, CELL - 8, CELL - 8);
+
+    // Hover preview
+    if (hover && st.status === "playing") {
+      const hx = hover.col * CELL, hy = hover.row * CELL;
+      const tower = st.towers.find(t => t.col === hover.col && t.row === hover.row);
+      if (selectedType) {
+        const ok = placeError(hover.col, hover.row, selectedType) === null;
+        ctx.fillStyle = ok ? "rgba(120,255,120,0.3)" : "rgba(255,80,80,0.3)";
+        ctx.fillRect(hx, hy, CELL, CELL);
+        if (ok) drawRange(hx + CELL / 2, hy + CELL / 2, TOWER_TYPES[selectedType].range);
+      } else if (tower) {
+        drawRange(hx + CELL / 2, hy + CELL / 2, TOWER_TYPES[tower.type].range);
+      }
+    }
+
+    // Towers
+    for (const t of st.towers) {
+      const def = TOWER_TYPES[t.type];
+      const cx = t.col * CELL + CELL / 2, cy = t.row * CELL + CELL / 2;
+      ctx.fillStyle = def.base;
+      ctx.fillRect(t.col * CELL + 6, t.row * CELL + 6, CELL - 12, CELL - 12);
+      ctx.fillStyle = def.color;
+      ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = def.core;
+      ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+      if (t.shot) {
+        ctx.strokeStyle = t.shot.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(t.shot.x * CELL, t.shot.y * CELL);
+        ctx.stroke();
+      }
+    }
+
+    // Enemies
+    for (const e of st.enemies) {
+      const p = posAt(e.d);
+      const x = p.x * CELL, y = p.y * CELL;
+      const isBrute = e.type === "brute";
+      const r = isBrute ? 15 : 11;
+      ctx.fillStyle = isBrute ? "#7a2e14" : "#c0392b";
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isBrute ? "#2a0e05" : "#5a140c";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#ffb07a";
+      ctx.beginPath(); ctx.arc(x, y, isBrute ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      if (e.slowSteps > 0) {
+        ctx.strokeStyle = "#9fe3ff";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      // HP bar
+      const bw = 24, frac = Math.max(0, e.hp) / e.maxHp;
+      ctx.fillStyle = "#222";
+      ctx.fillRect(x - 12, y - r - 8, bw, 4);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(x - 12, y - r - 8, bw * frac, 4);
+    }
+
+    // End-of-game overlay
+    if (st.status !== "playing") {
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 40px Georgia, serif";
+      if (st.status === "won") {
+        ctx.fillStyle = "#ffd27f";
+        ctx.fillText("THE GATE HOLDS!", W / 2, H / 2 - 10);
+      } else {
+        ctx.fillStyle = "#ff6a4d";
+        ctx.fillText("THE GATE FALLS", W / 2, H / 2 - 10);
+      }
+      ctx.font = "18px Georgia, serif";
+      ctx.fillStyle = "#f3e6d3";
+      ctx.fillText("Press Restart to play again", W / 2, H / 2 + 30);
+      ctx.textAlign = "start";
+      ctx.textBaseline = "alphabetic";
+    }
+  }
+
+  function drawRange(cx, cy, range) {
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, range * CELL, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function updateHUD() {
+    moneyEl.textContent = st.money;
+    livesEl.textContent = st.lives;
+    waveEl.textContent = st.wave + " / " + WAVE_COUNT;
+    killsEl.textContent = st.kills;
+    statusEl.textContent = st.status === "playing" ? "Playing"
+                         : st.status === "won" ? "Victory" : "Defeat";
+    document.querySelectorAll("[data-tower]").forEach(btn => {
+      btn.classList.toggle("selected", btn.getAttribute("data-tower") === selectedType);
+    });
+  }
+
+  // ---- Real-time loop ----
+  let lastTime = performance.now();
+  let accumulator = 0;
+  function frame(now) {
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.25) dt = 0.25;
+    accumulator += dt;
+    while (accumulator >= STEP) {
+      stepOnce();
+      accumulator -= STEP;
+    }
+    draw();
+    updateHUD();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

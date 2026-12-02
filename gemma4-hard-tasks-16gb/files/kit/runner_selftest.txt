@@ -1,0 +1,38 @@
+PASS | extract: fenced html block -> page recovered (source: fenced block, last complete page)
+PASS | extract: fenced block without language -> page recovered (source: fenced block, last complete page)
+PASS | extract: fence left open at the end -> page recovered (source: unclosed fence, last complete page)
+PASS | extract: unfenced page with prose around -> page recovered (source: reply text, last complete page)
+PASS | extract: tool markup, parameter content -> page recovered (source: tool markup / wrapper tag, last complete page)
+PASS | extract: tool call as JSON -> page recovered (source: reply text, last complete page; decoded a JSON-escaped page)
+PASS | extract: html-escaped text -> page recovered (source: html-escaped text, last complete page)
+PASS | extract: wrapper tag -> page recovered (source: tool markup / wrapper tag, last complete page)
+PASS | extract: two fenced blocks, the page is the longer -> page recovered (source: fenced block, last complete page)
+PASS | extract: two complete pages: the last one wins -> page recovered (source: fenced block, last complete page)
+PASS | extract: a page that is still JSON-escaped -> page recovered (source: reply text, last complete page; decoded a JSON-escaped page)
+PASS | extract: prose that mentions <html> before the page -> page recovered (source: reply text, last complete page)
+PASS | extract: empty reply -> no page (empty reply)
+PASS | extract: prose only -> no page (no page found in the reply)
+PASS | extract: fenced code that is not a page -> no page (no page found in the reply)
+PASS | run_local.py ends without crashing against the fake server
+PASS | one json per build: 12 of 12 build files (bugfix, chess, maze, td x 3 tries)
+PASS | a server error makes the build VOID with the reason, not a model failure
+PASS | a reply cut off at the cap is a FAILED step (truncated), not void, no page extracted
+PASS | tower defence chain: 4 steps recorded, each with its own page
+PASS | follow-up prompts contain the model's own previous page plus the change request ([True, True, True])
+PASS | request body: cap 24000, thinking off, sampling 1.0 / 0.95 / 64 with no penalties and no min_p, system message = system.txt
+PASS | fixed seed per try: [1001, 1002, 1003]
+PASS | no local path in any request sent
+PASS | uuids scrubbed from saved json
+PASS | resume: finished builds skipped (0 new calls), void build reported not silently redone
+PASS | --rerun-void keeps the old void json (renamed) and writes a fresh build
+PASS | input over the limit (context minus cap) = FAILED step 'too long for the context', later steps not run, build not void (same rule for Haiku)
+PASS | Haiku runner passes every required flag, switch, empty working directory, the prompt on stdin and the same system prompt (stub verified them)
+PASS | thinking tokens, input tokens and turns are printed after every call
+PASS | nothing printed contains a drive letter, a user name or the folder or CLI path
+PASS | a 60,000-character UTF-8 prompt reaches the CLI on stdin byte for byte (sha256 and length equal), no command-line limit hit
+PASS | Claude Code result 'turns2' = FAILED step (truncated), not void
+PASS | Claude Code result 'maxout' = FAILED step (truncated), not void
+PASS | a call that gives no json is VOID and its per-call cap (0.50 dollars) is still counted in the ledger
+PASS | budget cap: total cost 2.00 dollars never above 2.00, the run stopped and marked the build void (budget), ledger summed across two separate runs
+
+RESULT: 36 of 36 runner checks as expected

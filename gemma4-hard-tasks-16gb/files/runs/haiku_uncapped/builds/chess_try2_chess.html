@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess vs Computer</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#2b2b2b;color:#eee;margin:0;padding:16px;display:flex;flex-direction:column;align-items:center}
+  h1{font-size:22px;margin:4px 0 12px}
+  #wrap{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  #board{display:grid;grid-template-columns:repeat(8,64px);grid-template-rows:repeat(8,64px);border:3px solid #555}
+  .sq{width:64px;height:64px;display:flex;align-items:center;justify-content:center;font-size:52px;cursor:pointer;position:relative;user-select:none;line-height:1;box-sizing:border-box}
+  .light{background:#f0d9b5}
+  .dark{background:#b58863}
+  .sel{background:#f6f669 !important}
+  .last{background-image:linear-gradient(rgba(155,199,0,.45),rgba(155,199,0,.45))}
+  .check{background:#e05555 !important}
+  .w{color:#fff;text-shadow:0 0 2px #000,0 0 3px #000}
+  .b{color:#111}
+  .dot::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.25);pointer-events:none}
+  .cap::after{content:"";position:absolute;inset:3px;border-radius:50%;border:5px solid rgba(0,0,0,.25);box-sizing:border-box;pointer-events:none}
+  #panel{width:240px}
+  #msg{font-size:19px;font-weight:bold;min-height:28px;margin-bottom:10px}
+  #promo{display:none;gap:8px;margin:10px 0}
+  #promo.show{display:flex}
+  #promo button{font-size:40px;width:56px;height:56px;cursor:pointer;background:#444;color:#fff;border:1px solid #777;border-radius:6px}
+  #newgame{padding:8px 14px;font-size:15px;cursor:pointer;margin-top:6px}
+  #log{font-family:monospace;font-size:13px;min-height:60px;max-height:300px;overflow:auto;background:#1e1e1e;padding:8px;margin-top:10px;word-wrap:break-word}
+</style>
+</head>
+<body>
+<h1>Chess: You (White) vs Computer (Black)</h1>
+<div id="wrap">
+  <div id="board"></div>
+  <div id="panel">
+    <div id="msg"></div>
+    <div id="promo">
+      <button data-promo="q" title="Queen">♕</button>
+      <button data-promo="r" title="Rook">♖</button>
+      <button data-promo="b" title="Bishop">♗</button>
+      <button data-promo="n" title="Knight">♘</button>
+    </div>
+    <button id="newgame">New game</button>
+    <div id="log"></div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const VAL = [0, 100, 320, 330, 500, 900, 0];
+  const CH = {1:'♙',2:'♘',3:'♗',4:'♖',5:'♕',6:'♔'};
+  const CHB = {1:'♟',2:'♞',3:'♝',4:'♜',5:'♛',6:'♚'};
+  const KN = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+  const KG = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+  const ORTH = [[1,0],[-1,0],[0,1],[0,-1]];
+  const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
+  // castling-right masks: bits 1=K 2=Q 4=k 8=q
+  const CM = new Int8Array(64).fill(15);
+  CM[0] = 13; CM[4] = 12; CM[7] = 14; CM[56] = 7; CM[60] = 3; CM[63] = 11;
+  const PROMO_LETTER = {5:'q',4:'r',3:'b',2:'n'};
+  const PROMO_TYPE = {q:5,r:4,b:3,n:2};
+
+  function sqName(s) { return 'abcdefgh'[s & 7] + ((s >> 3) + 1); }
+  function nameSq(n) { return (n.charCodeAt(0) - 97) + ((n.charCodeAt(1) - 49) * 8); }
+  function uci(m) { return sqName(m.f) + sqName(m.t) + (m.p ? PROMO_LETTER[m.p] : ''); }
+
+  // ---------- FEN ----------
+  function parseFen(fen) {
+    const p = String(fen).trim().split(/\s+/);
+    if (!p[0]) throw new Error('bad fen');
+    const rows = p[0].split('/');
+    if (rows.length !== 8) throw new Error('bad fen');
+    const b = new Int8Array(64);
+    const map = {p:1,n:2,b:3,r:4,q:5,k:6};
+    for (let i = 0; i < 8; i++) {
+      const r = 7 - i;
+      let f = 0;
+      for (const ch of rows[i]) {
+        if (ch >= '1' && ch <= '8') { f += +ch; }
+        else {
+          const t = map[ch.toLowerCase()];
+          if (!t || f > 7) throw new Error('bad fen');
+          b[r * 8 + f] = (ch === ch.toUpperCase() ? 1 : -1) * t;
+          f++;
+        }
+      }
+      if (f !== 8) throw new Error('bad fen');
+    }
+    const s = (p[1] || 'w') === 'b' ? -1 : 1;
+    const cs = p[2] || '-';
+    let c = 0;
+    if (cs.includes('K')) c |= 1;
+    if (cs.includes('Q')) c |= 2;
+    if (cs.includes('k')) c |= 4;
+    if (cs.includes('q')) c |= 8;
+    const e = (p[3] && p[3] !== '-') ? nameSq(p[3]) : -1;
+    const h = parseInt(p[4] || '0', 10);
+    const n = parseInt(p[5] || '1', 10);
+    return { b, s, c, e, h: isNaN(h) ? 0 : h, n: isNaN(n) ? 1 : n };
+  }
+
+  function toFen(P) {
+    let out = '';
+    for (let r = 7; r >= 0; r--) {
+      let run = 0;
+      for (let f = 0; f < 8; f++) {
+        const v = P.b[r * 8 + f];
+        if (!v) { run++; continue; }
+        if (run) { out += run; run = 0; }
+        const ch = 'pnbrqk'[Math.abs(v) - 1];
+        out += v > 0 ? ch.toUpperCase() : ch;
+      }
+      if (run) out += run;
+      if (r > 0) out += '/';
+    }
+    let cs = '';
+    if (P.c & 1) cs += 'K';
+    if (P.c & 2) cs += 'Q';
+    if (P.c & 4) cs += 'k';
+    if (P.c & 8) cs += 'q';
+    return out + ' ' + (P.s > 0 ? 'w' : 'b') + ' ' + (cs || '-') + ' ' +
+      (P.e >= 0 ? sqName(P.e) : '-') + ' ' + P.h + ' ' + P.n;
+  }
+
+  // ---------- attacks (by: 1 = white attacking, -1 = black) ----------
+  function attacked(b, sq, by) {
+    const f = sq & 7, r = sq >> 3;
+    const pr = r - by;
+    if (pr >= 0 && pr < 8) {
+      if (f > 0 && b[pr * 8 + f - 1] === by) return true;
+      if (f < 7 && b[pr * 8 + f + 1] === by) return true;
+    }
+    for (const [df, dr] of KN) {
+      const ff = f + df, rr = r + dr;
+      if (ff >= 0 && ff < 8 && rr >= 0 && rr < 8 && b[rr * 8 + ff] === 2 * by) return true;
+    }
+    for (const [df, dr] of KG) {
+      const ff = f + df, rr = r + dr;
+      if (ff >= 0 && ff < 8 && rr >= 0 && rr < 8 && b[rr * 8 + ff] === 6 * by) return true;
+    }
+    for (const [df, dr] of ORTH) {
+      let ff = f + df, rr = r + dr;
+      while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+        const v = b[rr * 8 + ff];
+        if (v) { if (v === 4 * by || v === 5 * by) return true; break; }
+        ff += df; rr += dr;
+      }
+    }
+    for (const [df, dr] of DIAG) {
+      let ff = f + df, rr = r + dr;
+      while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+        const v = b[rr * 8 + ff];
+        if (v) { if (v === 3 * by || v === 5 * by) return true; break; }
+        ff += df; rr += dr;
+      }
+    }
+    return false;
+  }
+
+  function kingSq(b, s) {
+    const k = 6 * s;
+    for (let i = 0; i < 64; i++) if (b[i] === k) return i;
+    return -1;
+  }
+
+  function inCheck(P, s) {
+    const ks = kingSq(P.b, s);
+    return ks >= 0 && attacked(P.b, ks, -s);
+  }
+
+  // ---------- pseudo-legal moves ----------
+  function castles(P, out) {
+    const b = P.b, s = P.s;
+    if (s > 0) {
+      if (b[4] !== 6) return;
+      if ((P.c & 1) && b[7] === 4 && b[5] === 0 && b[6] === 0 &&
+          !attacked(b, 4, -1) && !attacked(b, 5, -1) && !attacked(b, 6, -1))
+        out.push({ f: 4, t: 6, p: 0, ep: false, cs: true });
+      if ((P.c & 2) && b[0] === 4 && b[1] === 0 && b[2] === 0 && b[3] === 0 &&
+          !attacked(b, 4, -1) && !attacked(b, 3, -1) && !attacked(b, 2, -1))
+        out.push({ f: 4, t: 2, p: 0, ep: false, cs: true });
+    } else {
+      if (b[60] !== -6) return;
+      if ((P.c & 4) && b[63] === -4 && b[61] === 0 && b[62] === 0 &&
+          !attacked(b, 60, 1) && !attacked(b, 61, 1) && !attacked(b, 62, 1))
+        out.push({ f: 60, t: 62, p: 0, ep: false, cs: true });
+      if ((P.c & 8) && b[56] === -4 && b[57] === 0 && b[58] === 0 && b[59] === 0 &&
+          !attacked(b, 60, 1) && !attacked(b, 59, 1) && !attacked(b, 58, 1))
+        out.push({ f: 60, t: 58, p: 0, ep: false, cs: true });
+    }
+  }
+
+  function pseudo(P) {
+    const b = P.b, s = P.s, out = [];
+    for (let sq = 0; sq < 64; sq++) {
+      const v = b[sq];
+      if (!v || Math.sign(v) !== s) continue;
+      const t = Math.abs(v), f = sq & 7, r = sq >> 3;
+      if (t === 1) {
+        const fr = r + s;
+        if (fr < 0 || fr > 7) continue;
+        const promoRank = s > 0 ? 7 : 0;
+        const add = (to, ep) => {
+          if (fr === promoRank) {
+            for (const p of [5, 4, 3, 2]) out.push({ f: sq, t: to, p, ep: false, cs: false });
+          } else out.push({ f: sq, t: to, p: 0, ep: !!ep, cs: false });
+        };
+        const to1 = fr * 8 + f;
+        if (!b[to1]) {
+          add(to1);
+          const start = s > 0 ? 1 : 6;
+          if (r === start) {
+            const to2 = (r + 2 * s) * 8 + f;
+            if (!b[to2]) add(to2);
+          }
+        }
+        for (const df of [-1, 1]) {
+          const ff = f + df;
+          if (ff < 0 || ff > 7) continue;
+          const to = fr * 8 + ff, tv = b[to];
+          if (tv && Math.sign(tv) === -s) add(to);
+          else if (to === P.e) add(to, true);
+        }
+      } else if (t === 2 || t === 6) {
+        const offs = t === 2 ? KN : KG;
+        for (const [df, dr] of offs) {
+          const ff = f + df, rr = r + dr;
+          if (ff < 0 || ff > 7 || rr < 0 || rr > 7) continue;
+          const to = rr * 8 + ff, tv = b[to];
+          if (!tv || Math.sign(tv) === -s) out.push({ f: sq, t: to, p: 0, ep: false, cs: false });
+        }
+        if (t === 6) castles(P, out);
+      } else {
+        const dirs = t === 4 ? ORTH : t === 3 ? DIAG : ORTH.concat(DIAG);
+        for (const [df, dr] of dirs) {
+          let ff = f + df, rr = r + dr;
+          while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+            const to = rr * 8 + ff, tv = b[to];
+            if (tv && Math.sign(tv) === s) break;
+            out.push({ f: sq, t: to, p: 0, ep: false, cs: false });
+            if (tv) break;
+            ff += df; rr += dr;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function apply(P, m) {
+    const b = P.b.slice();
+    const s = P.s, v = b[m.f];
+    const captured = P.b[m.t] !== 0 || m.ep;
+    b[m.f] = 0;
+    if (m.ep) b[m.t - 8 * s] = 0;
+    b[m.t] = m.p ? s * m.p : v;
+    if (m.cs) {
+      if (m.t === 6) { b[5] = b[7]; b[7] = 0; }
+      else if (m.t === 2) { b[3] = b[0]; b[0] = 0; }
+      else if (m.t === 62) { b[61] = b[63]; b[63] = 0; }
+      else { b[59] = b[56]; b[56] = 0; }
+    }
+    const isPawn = Math.abs(v) === 1;
+    const c = P.c & CM[m.f] & CM[m.t];
+    let e = -1;
+    if (isPawn && Math.abs(m.t - m.f) === 16) e = (m.t + m.f) >> 1;
+    return { b, s: -s, c, e, h: (isPawn || captured) ? 0 : P.h + 1, n: s < 0 ? P.n + 1 : P.n };
+  }
+
+  function legalMoves(P) {
+    const res = [];
+    for (const m of pseudo(P)) {
+      const Q = apply(P, m);
+      if (!inCheck(Q, P.s)) res.push(m);
+    }
+    return res;
+  }
+
+  function insufficient(P) {
+    let minors = 0;
+    for (let i = 0; i < 64; i++) {
+      const v = P.b[i];
+      if (!v) continue;
+      const t = Math.abs(v);
+      if (t === 1 || t === 4 || t === 5) return false;
+      if (t === 2 || t === 3) minors++;
+    }
+    return minors <= 1;
+  }
+
+  function statusFrom(P, ms) {
+    if (!ms.length) return inCheck(P, P.s) ? 'checkmate' : 'stalemate';
+    if (P.h >= 100 || insufficient(P)) return 'draw';
+    return 'playing';
+  }
+
+  // ---------- perft ----------
+  function perftP(P, d) {
+    if (d === 0) return 1;
+    const ms = legalMoves(P);
+    if (d === 1) return ms.length;
+    let n = 0;
+    for (const m of ms) n += perftP(apply(P, m), d - 1);
+    return n;
+  }
+
+  // ---------- AI: negamax alpha-beta with iterative deepening ----------
+  let nodes = 0, deadline = 0;
+
+  function evalP(P) {
+    let sc = 0;
+    for (let i = 0; i < 64; i++) {
+      const v = P.b[i];
+      if (v) sc += (v > 0 ? 1 : -1) * VAL[Math.abs(v)];
+    }
+    return sc * P.s;
+  }
+
+  function orderMoves(P, ms, shuffle) {
+    if (shuffle) {
+      for (let i = ms.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = ms[i]; ms[i] = ms[j]; ms[j] = tmp;
+      }
+    }
+    const sc = m => {
+      const c = P.b[m.t];
+      return (c ? VAL[Math.abs(c)] : (m.ep ? 100 : 0)) + (m.p ? VAL[m.p] : 0);
+    };
+    return ms.map(m => [sc(m), m]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
+  }
+
+  function negamax(P, d, a, bt, ply) {
+    if ((++nodes & 1023) === 0 && Date.now() > deadline) throw 'timeout';
+    if (P.h >= 100) return 0;
+    if (d === 0) return evalP(P);
+    const ms = legalMoves(P);
+    if (!ms.length) return inCheck(P, P.s) ? -100000 + ply : 0;
+    let best = -Infinity;
+    for (const m of orderMoves(P, ms, false)) {
+      const sc = -negamax(apply(P, m), d - 1, -bt, -a, ply + 1);
+      if (sc > best) best = sc;
+      if (sc > a) a = sc;
+      if (a >= bt) break;
+    }
+    return best;
+  }
+
+  function chooseMove(P, ms) {
+    deadline = Date.now() + 2000;
+    nodes = 0;
+    let best = ms[0];
+    const root = orderMoves(P, ms.slice(), true);
+    for (let d = 1; d <= 4; d++) {
+      try {
+        let bestSc = -Infinity, bm = null, a = -Infinity;
+        for (const m of root) {
+          const sc = -negamax(apply(P, m), d - 1, -Infinity, -a, 1);
+          if (sc > bestSc) { bestSc = sc; bm = m; }
+          if (sc > a) a = sc;
+        }
+        best = bm;
+        // move the best to front for next iteration
+        const idx = root.indexOf(bm);
+        if (idx > 0) { root.splice(idx, 1); root.unshift(bm); }
+      } catch (e) {
+        if (e === 'timeout') break;
+        throw e;
+      }
+    }
+    return best;
+  }
+
+  // ---------- game state ----------
+  let pos = parseFen(START);
+  let curMoves = [];
+  let gameStatus = 'playing';
+  let history = [];
+  let selected = null;
+  let pendingPromo = null;
+  let busy = false;
+  let gen = 0;
+  let lastFrom = -1, lastTo = -1;
+
+  // ---------- UI ----------
+  const boardEl = document.getElementById('board');
+  const msgEl = document.getElementById('msg');
+  const logEl = document.getElementById('log');
+  const promoEl = document.getElementById('promo');
+  const els = new Array(64);
+  for (let r = 7; r >= 0; r--) {
+    for (let f = 0; f < 8; f++) {
+      const sq = r * 8 + f;
+      const d = document.createElement('div');
+      d.className = 'sq';
+      d.dataset.square = sqName(sq);
+      d.addEventListener('click', () => onSquareClick(sq));
+      boardEl.appendChild(d);
+      els[sq] = d;
+    }
+  }
+
+  function render() {
+    const chk = gameStatus === 'playing' && inCheck(pos, pos.s);
+    const targets = new Set();
+    if (selected !== null && !pendingPromo) {
+      for (const m of curMoves) if (m.f === selected) targets.add(m.t);
+    }
+    for (let sq = 0; sq < 64; sq++) {
+      const v = pos.b[sq], el = els[sq];
+      el.textContent = v ? (v > 0 ? CH : CHB)[Math.abs(v)] : '';
+      let c = (((sq >> 3) + (sq & 7)) % 2 === 0) ? 'sq dark' : 'sq light';
+      if (v) c += v > 0 ? ' w' : ' b';
+      if (sq === selected) c += ' sel';
+      if (sq === lastFrom || sq === lastTo) c += ' last';
+      if (targets.has(sq)) c += v ? ' cap' : ' dot';
+      if (chk && v === 6 * pos.s) c += ' check';
+      el.className = c;
+    }
+    let text;
+    if (gameStatus === 'checkmate') text = 'Checkmate — ' + (pos.s > 0 ? 'Black' : 'White') + ' wins';
+    else if (gameStatus === 'stalemate') text = 'Stalemate — draw';
+    else if (gameStatus === 'draw') text = 'Draw' + (pos.h >= 100 ? ' (50-move rule)' : ' (insufficient material)');
+    else if (busy) text = 'Computer is thinking…';
+    else if (pendingPromo) text = 'Choose a promotion piece';
+    else text = (pos.s > 0 ? 'Your move (White)' : 'Black to move') + (chk ? ' — check!' : '');
+    msgEl.textContent = text;
+    promoEl.classList.toggle('show', !!pendingPromo);
+    logEl.textContent = history.map((m, i) => (i % 2 === 0 ? (Math.floor(i / 2) + 1) + '. ' : '') + m).join(' ');
+  }
+
+  function afterMove() {
+    curMoves = legalMoves(pos);
+    gameStatus = statusFrom(pos, curMoves);
+    busy = false;
+    if (gameStatus === 'playing' && pos.s < 0) {
+      busy = true;
+      const my = ++gen;
+      render();
+      setTimeout(() => {
+        if (my !== gen) return;
+        const m = chooseMove(pos, curMoves);
+        busy = false;
+        commit(m);
+      }, 300);
+      return;
+    }
+    render();
+  }
+
+  function commit(m) {
+    lastFrom = m.f;
+    lastTo = m.t;
+    history.push(uci(m));
+    pos = apply(pos, m);
+    selected = null;
+    pendingPromo = null;
+    afterMove();
+  }
+
+  function onSquareClick(sq) {
+    if (busy || gameStatus !== 'playing' || pos.s !== 1) return;
+    if (pendingPromo) { pendingPromo = null; render(); return; }
+    if (selected !== null) {
+      const cands = curMoves.filter(m => m.f === selected && m.t === sq);
+      if (cands.length) {
+        if (cands[0].p) { pendingPromo = cands; render(); return; }
+        commit(cands[0]);
+        return;
+      }
+    }
+    const v = pos.b[sq];
+    if (v && v > 0) selected = (sq === selected) ? null : sq;
+    else selected = null;
+    render();
+  }
+
+  promoEl.querySelectorAll('[data-promo]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!pendingPromo) return;
+      const type = PROMO_TYPE[btn.dataset.promo];
+      const m = pendingPromo.find(x => x.p === type);
+      if (!m) return;
+      commit(m);
+    });
+  });
+
+  document.getElementById('newgame').addEventListener('click', () => window.chess.load(START));
+
+  // ---------- test interface ----------
+  window.perft = function (fen, depth) {
+    return perftP(parseFen(fen), depth);
+  };
+
+  window.chess = {
+    fen() { return toFen(pos); },
+    load(fen) {
+      let P;
+      try { P = parseFen(fen); } catch (e) { return false; }
+      gen++;
+      pos = P;
+      history = [];
+      selected = null;
+      pendingPromo = null;
+      lastFrom = lastTo = -1;
+      busy = false;
+      afterMove();
+      return true;
+    },
+    move(u) {
+      if (pos.s !== 1 || busy || gameStatus !== 'playing') return false;
+      const m = curMoves.find(x => uci(x) === u);
+      if (!m) return false;
+      commit(m);
+      return true;
+    },
+    moves() { return curMoves.map(uci); },
+    status() { return gameStatus; },
+    turn() { return pos.s > 0 ? 'w' : 'b'; }
+  };
+
+  afterMove();
+})();
+</script>
+</body>
+</html>

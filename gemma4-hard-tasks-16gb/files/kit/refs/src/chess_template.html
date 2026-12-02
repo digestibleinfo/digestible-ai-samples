@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chess</title>
+<style>
+  body { font-family: Georgia, serif; background: #262421; color: #eee; display: flex; flex-direction: column; align-items: center; }
+  #board { display: grid; grid-template-columns: repeat(8, 64px); grid-template-rows: repeat(8, 64px); border: 4px solid #444; margin-top: 12px; }
+  .sq { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 46px; cursor: pointer; user-select: none; }
+  .light { background: #f0d9b5; color: #000; } .dark { background: #b58863; color: #000; }
+  .sel { box-shadow: inset 0 0 0 4px #3366ff; }
+  #status { margin: 10px; font-size: 20px; }
+  #promo { display: none; position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 12px; border: 3px solid #333; }
+  #promo button { font-size: 40px; margin: 4px; cursor: pointer; }
+</style></head>
+<body>
+<div id="status">Your move (White)</div>
+<div id="board"></div>
+<div id="promo"><button data-promo="q">&#9813;</button><button data-promo="r">&#9814;</button><button data-promo="b">&#9815;</button><button data-promo="n">&#9816;</button></div>
+<script>
+/*ENGINE*/
+const ENGINE_SRC = /*ENGINE_JSON*/;
+(function () {
+  const GLYPH = { K: 'â™”', Q: 'â™•', R: 'â™–', B: 'â™—', N: 'â™˜', P: 'â™™', k: 'â™š', q: 'â™›', r: 'â™œ', b: 'â™', n: 'â™ž', p: 'â™Ÿ' };
+  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  let pos = parseFen(START), sel = null, pending = null, oppTimer = null, rs = 7;
+  const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const boardEl = document.getElementById('board'), statusEl = document.getElementById('status'), promoEl = document.getElementById('promo');
+  const attr = MUT.noUi ? 'data-sq' : 'data-square';
+  const cells = {};
+  if (MUT.flipY) { boardEl.style.transform = 'scaleY(-1)'; }
+  let tableEl = null;
+  if (MUT.table) { boardEl.style.display = 'block'; tableEl = document.createElement('table'); tableEl.style.borderCollapse = 'collapse'; boardEl.appendChild(tableEl); }
+  const rows = MUT.flipY ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+  for (const r of rows) { let tr = null; if (tableEl) { tr = document.createElement('tr'); tableEl.appendChild(tr); }
+    for (let c = 0; c < 8; c++) {
+      const s = r * 16 + c, d = document.createElement(tableEl ? 'td' : 'div');
+      d.className = 'sq ' + (((r + c) & 1) ? 'light' : 'dark');
+      if (MUT.flipY) d.style.transform = 'scaleY(-1)';
+      d.setAttribute(attr, sqName(s));
+      d.onclick = () => clickSq(s);
+      (tr || boardEl).appendChild(d); cells[s] = d;
+    } }
+  function render() {
+    for (const s in cells) { const pc = pos.b[s]; if (MUT.imgPieces) cells[s].innerHTML = pc ? '<img width=40 height=40 src="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="htt<path>" width="40" height="40"><text x="20" y="32" font-size="34" text-anchor="middle">' + GLYPH[pc] + '</text></svg>') + '">' : ''; else cells[s].textContent = GLYPH[pc] || ''; cells[s].classList.toggle('sel', +s === sel); }
+    const st = statusOf(pos);
+    statusEl.textContent = st === 'checkmate' ? 'Checkmate! ' + (pos.side === 'w' ? 'Black' : 'White') + ' wins.'
+      : st === 'stalemate' ? 'Stalemate. Draw.' : st === 'draw' ? 'Draw.' : (pos.side === 'w' ? 'Your move (White)' : 'Black is thinking...');
+  }
+  function schedule() {
+    clearTimeout(oppTimer);
+    if (pos.side === 'b' && statusOf(pos) === 'playing') oppTimer = setTimeout(MUT.worker ? opponentWorker : opponent, MUT.delayMs === undefined ? 40 : MUT.delayMs);
+  }
+  let worker = null;
+  function opponentWorker() {
+    if (MUT.oppNone) return;
+    if (!worker) worker = new Worker(URL.createObjectURL(new Blob([ENGINE_SRC + ';onmessage = e => { const p = parseFen(e.data); const ms = legal(p); const m = ms[Math.floor(Math.random() * ms.length)]; postMessage(m ? uci(m) : ""); };'])));
+    const fen = toFen(pos);
+    worker.onmessage = e => { const m = legal(pos).find(x => uci(x) === e.data); if (m && toFen(pos) === fen) { pos = make(pos, m); render(); } };
+    worker.postMessage(fen);
+  }
+  function opponent() {
+    if (MUT.oppNone) return;
+    const ms = legal(pos); if (!ms.length) return;
+    if (MUT.oppIllegal) {   // broken variant: teleports a black piece to an empty square
+      const from = ms[0].f; let to; do { to = Math.floor(rnd() * 8) + 16 * (2 + Math.floor(rnd() * 4)); } while (pos.b[to]);
+      const n = Object.assign({}, pos, { b: pos.b.slice(), side: 'w' }); n.b[to] = n.b[from]; n.b[from] = ''; pos = n; render(); return;
+    }
+    let best = [], bv = -1;
+    for (const m of ms) { const v = pos.b[m.t] ? VAL[pos.b[m.t].toLowerCase()] : 0; if (v > bv) { bv = v; best = [m]; } else if (v === bv) best.push(m); }
+    pos = make(pos, best[Math.floor(rnd() * best.length)]); render();
+  }
+  function play(m) { pos = make(pos, m); sel = null; render(); schedule(); }
+  function tryUci(u) {
+    if (pos.side !== 'w' || statusOf(pos) !== 'playing') return false;
+    const m = legal(pos).find(x => uci(x) === u); if (!m) return false;
+    play(m); return true;
+  }
+  function clickSq(s) {
+    if (pos.side !== 'w' || statusOf(pos) !== 'playing') return;
+    const pc = pos.b[s];
+    if (sel === null || (pc && isW(pc))) { sel = (pc && isW(pc)) ? s : null; render(); return; }
+    const cand = legal(pos).filter(m => m.f === sel && m.t === s);
+    if (!cand.length) { sel = null; render(); return; }
+    if (cand[0].promo) {
+      if (MUT.noPromoUi) { play(cand.find(m => m.promo === 'q')); return; }
+      pending = cand; promoEl.style.display = 'block'; promoEl.style.visibility = 'visible'; return;
+    }
+    play(cand[0]);
+  }
+  promoEl.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const m = pending && pending.find(x => x.promo === b.dataset.promo);
+    promoEl.style.display = MUT.overlay ? 'block' : 'none'; promoEl.style.visibility = 'hidden'; pending = null; if (m) play(m);
+  });
+  window.perft = function (fen, depth) { if (MUT.slowPerft) { let s = parseFen(fen); for (let i = 0; i < 100000; i++) { s = JSON.parse(JSON.stringify(parseFen(fen))); } } if (MUT.hangPerft && depth >= 4) { for (;;) {} } return perftNodes(parseFen(fen), depth); };
+  window.chess = {
+    fen: () => toFen(pos),
+    load: f => { try { pos = parseFen(f); sel = null; pending = null; promoEl.style.display = 'none'; render(); schedule(); return true; } catch (e) { return false; } },
+    move: tryUci,
+    moves: () => legal(pos).map(uci),
+    status: () => statusOf(pos),
+    turn: () => pos.side
+  };
+  if (MUT.overlay) { promoEl.style.cssText = 'display:block;visibility:hidden;position:fixed;inset:0;transform:none;border:0;background:rgba(0,0,0,.6);text-align:center;padding-top:200px'; }
+  render();
+})();
+</script></body></html>
+

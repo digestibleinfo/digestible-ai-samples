@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lantern Run</title>
+<style>
+  html, body { margin: 0; background: #0d1020; color: #e8e6d9; font-family: Georgia, serif; }
+  body { display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
+  canvas { background: #141a33; border: 2px solid #3b4672; }
+  #help { font-size: 13px; opacity: 0.8; margin-top: 6px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="500"></canvas>
+<div id="help">Arrow keys or WASD move. Collect the golden orbs. Avoid the wisps. P pauses, R restarts.</div>
+<script>
+/*
+ * LANTERN RUN
+ * A small arena game. You are the lantern bearer (blue circle). Collect golden orbs for points,
+ * dodge the drifting wisps (purple). You have 3 lives.
+ *
+ * TEST INTERFACE (used by automatic tests, do not remove or rename anything here):
+ *   window.game.state()          -> { mode, t, score, lives, invuln, wave, player:{x,y}, orbs:[{x,y}],
+ *                                      wisps:[{x,y,vx,vy}] }       (mode: 'play' | 'over' | 'pause')
+ *   window.game.step(n)          -> runs n fixed simulation steps of 1/60 s without drawing
+ *   window.game.setPlayer(x,y)   -> moves the player
+ *   window.game.setLives(n)      -> sets lives
+ *   window.game.spawnWisp(x,y,vx,vy), spawnOrb(x,y), clearWisps(), clearOrbs(), restart()
+ */
+(function () {
+  'use strict';
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var W = canvas.width, H = canvas.height;
+  var DT = 1 / 60;
+
+  // ---------- constants ----------
+  var PLAYER_R = 12;
+  var PLAYER_SPEED = 180;           // pixels per second
+  var ORB_R = 9;
+  var WISP_R = 14;
+  var ORB_POINTS = 10;
+  var START_LIVES = 3;
+  var INVULN_SECONDS = 1.5;
+  var WAVE_SECONDS = 30;
+  var MAX_WISPS = 6;
+  var WISP_SPAWN_EVERY = 10;        // seconds
+  var BASE_WISP_SPEED = 70;
+  var tuning = { base: BASE_WISP_SPEED };   // speed of the wisps of wave 1
+  // speed of wisps once a wave has started (wave 1 uses BASE_WISP_SPEED)
+  var WAVE_SPEED = { 2: 95, 3: 120, 4: 150 };
+
+  // ---------- tiny seeded random so a run is repeatable ----------
+  var seed = 12345;
+  function rand() {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function rnd(a, b) { return a + (b - a) * rand(); }
+
+  // ---------- state ----------
+  var S;
+  var keys = {};
+  var particles = [];
+  var floaters = [];
+  var accumulator = 0;
+  var lastTime = 0;
+  var steps = 0;
+
+  function newState() {
+    return {
+      mode: 'play',
+      t: 0,
+      score: 0,
+      lives: START_LIVES,
+      invuln: 0,
+      wave: 1,
+      collected: 0,
+      nextSpawn: WISP_SPAWN_EVERY,
+      player: { x: W / 2, y: H / 2 },
+      orbs: [],
+      wisps: []
+    };
+  }
+
+  function reset() {
+    seed = 12345;
+    tuning.base = BASE_WISP_SPEED;
+    S = newState();
+    particles = [];
+    floaters = [];
+    addOrb();
+    addOrb();
+    addWisp();
+    addWisp();
+  }
+
+  function addOrb(x, y) {
+    if (x === undefined) {
+      x = rnd(40, W - 40);
+      y = rnd(40, H - 40);
+    }
+    S.orbs.push({ x: x, y: y, phase: rand() * 6.28 });
+  }
+
+  function addWisp(x, y, vx, vy) {
+    if (x === undefined) {
+      // spawn along an edge, away from the player
+      var side = Math.floor(rand() * 4);
+      if (side === 0) { x = 30; y = rnd(30, H - 30); }
+      else if (side === 1) { x = W - 30; y = rnd(30, H - 30); }
+      else if (side === 2) { x = rnd(30, W - 30); y = 30; }
+      else { x = rnd(30, W - 30); y = H - 30; }
+      var a = rnd(0, Math.PI * 2);
+      var sp = currentWispSpeed();
+      vx = Math.cos(a) * sp;
+      vy = Math.sin(a) * sp;
+    }
+    S.wisps.push({ x: x, y: y, vx: vx, vy: vy, wob: rand() * 6.28 });
+  }
+
+  function currentWispSpeed() {
+    if (S.wave === 1) return tuning.base;
+    return WAVE_SPEED[S.wave] || WAVE_SPEED[4];
+  }
+
+  // ---------- particles ----------
+  function burst(x, y, color, n) {
+    for (var i = 0; i < n; i++) {
+      var a = rand() * Math.PI * 2, s = rnd(30, 120);
+      particles.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, color: color });
+    }
+  }
+  function floatText(x, y, text) {
+    floaters.push({ x: x, y: y, text: text, life: 1.0 });
+  }
+  function updateParticles(dt) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (var j = floaters.length - 1; j >= 0; j--) {
+      var f = floaters[j];
+      f.y -= 30 * dt; f.life -= dt;
+      if (f.life <= 0) floaters.splice(j, 1);
+    }
+  }
+
+  // ---------- simulation ----------
+  function tickInvuln(dt) {
+    if (S.invuln > 0) S.invuln -= dt;
+  }
+
+  function movePlayer(dt) {
+    var dx = 0, dy = 0;
+    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dx -= 1;
+    if (keys['ArrowRight'] || keys['d'] || keys['D']) dx += 1;
+    if (keys['ArrowUp'] || keys['w'] || keys['W']) dy -= 1;
+    if (keys['ArrowDown'] || keys['s'] || keys['S']) dy += 1;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 0) { dx /= len; dy /= len; }
+    S.player.x += dx * PLAYER_SPEED * dt;
+    S.player.y += dy * PLAYER_SPEED * dt;
+    S.player.x = Math.max(PLAYER_R, Math.min(W - PLAYER_R, S.player.x));
+    S.player.y = Math.max(PLAYER_R, Math.min(H - PLAYER_R, S.player.y));
+  }
+
+  function moveWisps(dt) {
+    for (var i = 0; i < S.wisps.length; i++) {
+      var w = S.wisps[i];
+      w.x += w.vx * dt;
+      w.y += w.vy * dt;
+      w.wob += dt * 3;
+      if (w.x < WISP_R) { w.x = WISP_R; w.vx = Math.abs(w.vx); }
+      if (w.x > W - WISP_R) { w.x = W - WISP_R; w.vx = -Math.abs(w.vx); }
+      if (w.y < WISP_R) { w.y = WISP_R; w.vy = Math.abs(w.vy); }
+      if (w.y > H - WISP_R) { w.y = H - WISP_R; w.vy = -Math.abs(w.vy); }
+    }
+  }
+
+  function startWave(n) {
+    S.wave = n;
+    var sp = WAVE_SPEED[S.wave];
+    for (var i = 0; i < S.wisps.length; i++) {
+      var w = S.wisps[i];
+      var dir = Math.atan2(w.vy, w.vx);
+      w.vx = Math.cos(dir) * sp;
+      w.vy = Math.sin(dir) * sp;
+    }
+    floatText(W / 2, 60, 'WAVE ' + n);
+  }
+
+  function collide() {
+    var p = S.player;
+    // iterate backwards so removing an orb never skips the next one
+    for (var i = S.orbs.length - 1; i >= 0; i--) {
+      var o = S.orbs[i];
+      if (Math.hypot(o.x - p.x, o.y - p.y) < PLAYER_R + ORB_R) {
+        S.orbs.splice(i, 1);
+        S.collected++;
+        S.score += ORB_POINTS;
+        burst(o.x, o.y, '#ffd34d', 10);
+        floatText(o.x, o.y, '+' + ORB_POINTS);
+        addOrb();
+      }
+    }
+    for (var j = 0; j < S.wisps.length; j++) {
+      var w = S.wisps[j];
+      if (S.invuln <= 0 && Math.hypot(w.x - p.x, w.y - p.y) < PLAYER_R + WISP_R) {
+        S.lives--;
+        S.invuln = INVULN_SECONDS;
+        burst(p.x, p.y, '#ff6b6b', 16);
+        if (S.lives <= 0) {
+          S.lives = 0;
+          S.mode = 'over';
+        }
+        break;
+      }
+    }
+  }
+
+  function update(dt) {
+    if (S.mode !== 'play') return;
+    S.t += dt;
+    movePlayer(dt);
+    moveWisps(dt);
+    tickInvuln(dt);
+    collide();
+    var wantWave = 1 + Math.floor(S.t / WAVE_SECONDS);
+    if (wantWave > 4) wantWave = 4;
+    if (wantWave > S.wave) startWave(wantWave);
+    if (S.t >= S.nextSpawn) {
+      S.nextSpawn += WISP_SPAWN_EVERY;
+      if (S.wisps.length < MAX_WISPS) addWisp();
+    }
+    updateParticles(dt);
+  }
+
+  function stepOnce() {
+    steps++;
+    update(DT);
+  }
+
+  // ---------- drawing ----------
+  function drawBackground() {
+    ctx.fillStyle = '#141a33';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(120,140,220,0.08)';
+    ctx.lineWidth = 1;
+    for (var x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (var y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  }
+
+  function drawOrb(o, time) {
+    var pulse = 1 + 0.15 * Math.sin(time * 4 + o.phase);
+    var g = ctx.createRadialGradient(o.x, o.y, 1, o.x, o.y, ORB_R * 2.2 * pulse);
+    g.addColorStop(0, 'rgba(255,230,120,0.9)');
+    g.addColorStop(1, 'rgba(255,200,60,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(o.x, o.y, ORB_R * 2.2 * pulse, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd34d';
+    ctx.beginPath(); ctx.arc(o.x, o.y, ORB_R, 0, 7); ctx.fill();
+  }
+
+  function drawWisp(w) {
+    var r = WISP_R + Math.sin(w.wob) * 1.5;
+    ctx.fillStyle = 'rgba(170,110,255,0.25)';
+    ctx.beginPath(); ctx.arc(w.x, w.y, r * 1.8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#a56bff';
+    ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(w.x - 5, w.y - 3, 3, 3);
+    ctx.fillRect(w.x + 2, w.y - 3, 3, 3);
+  }
+
+  function drawPlayer() {
+    var p = S.player;
+    var blink = S.invuln > 0 && Math.floor(S.invuln * 10) % 2 === 0;
+    if (blink) return;
+    var g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 60);
+    g.addColorStop(0, 'rgba(120,200,255,0.25)');
+    g.addColorStop(1, 'rgba(120,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 60, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5ab8ff';
+    ctx.beginPath(); ctx.arc(p.x, p.y, PLAYER_R, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(p.x, p.y - 2, 4, 0, 7); ctx.fill();
+  }
+
+  function drawHud() {
+    ctx.fillStyle = '#e8e6d9';
+    ctx.font = '18px Georgia';
+    ctx.textAlign = 'left';
+    ctx.fillText('Score ' + S.score, 14, 26);
+    ctx.fillText('Lives ' + S.lives, 14, 48);
+    ctx.textAlign = 'right';
+    ctx.fillText('Time ' + S.t.toFixed(0) + ' s   Wave ' + S.wave, W - 14, 26);
+    ctx.textAlign = 'left';
+  }
+
+  function drawOverlay(title, sub) {
+    ctx.fillStyle = 'rgba(5,8,20,0.65)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = '44px Georgia';
+    ctx.fillText(title, W / 2, H / 2 - 10);
+    ctx.font = '20px Georgia';
+    ctx.fillText(sub, W / 2, H / 2 + 28);
+    ctx.textAlign = 'left';
+  }
+
+  function draw() {
+    drawBackground();
+    var time = S.t;
+    for (var i = 0; i < S.orbs.length; i++) drawOrb(S.orbs[i], time);
+    for (var j = 0; j < S.wisps.length; j++) drawWisp(S.wisps[j]);
+    drawPlayer();
+    for (var k = 0; k < particles.length; k++) {
+      var p = particles[k];
+      ctx.globalAlpha = Math.max(0, p.life * 2);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = '16px Georgia';
+    ctx.textAlign = 'center';
+    for (var m = 0; m < floaters.length; m++) {
+      var f = floaters[m];
+      ctx.globalAlpha = Math.max(0, f.life);
+      ctx.fillStyle = '#ffe9a0';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+    drawHud();
+    if (S.mode === 'over') drawOverlay('GAME OVER', 'Score ' + S.score + '. Press R to play again.');
+    if (S.mode === 'pause') drawOverlay('PAUSED', 'Press P to continue.');
+  }
+
+  // ---------- main loop ----------
+  function frame(ts) {
+    if (!lastTime) lastTime = ts;
+    var elapsed = (ts - lastTime) / 1000;
+    lastTime = ts;
+    if (elapsed > 0.25) elapsed = 0.25;
+    accumulator += elapsed;
+    while (accumulator >= DT) {
+      stepOnce();
+      accumulator -= DT;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('keydown', function (e) {
+    keys[e.key] = true;
+    if (e.key.indexOf('Arrow') === 0) e.preventDefault();
+    if (e.key === 'r' || e.key === 'R') reset();
+    if (e.key === 'p' || e.key === 'P') {
+      if (S.mode === 'play') S.mode = 'pause';
+      else if (S.mode === 'pause') S.mode = 'play';
+    }
+  });
+  window.addEventListener('keyup', function (e) { keys[e.key] = false; });
+  window.addEventListener('blur', function () { keys = {}; });
+
+  window.game = {
+    state: function () {
+      return {
+        mode: S.mode, t: S.t, score: S.score, lives: S.lives, invuln: S.invuln, wave: S.wave,
+        player: { x: S.player.x, y: S.player.y },
+        orbs: S.orbs.map(function (o) { return { x: o.x, y: o.y }; }),
+        wisps: S.wisps.map(function (w) { return { x: w.x, y: w.y, vx: w.vx, vy: w.vy }; })
+      };
+    },
+    step: function (n) { for (var i = 0; i < n; i++) stepOnce(); },
+    setPlayer: function (x, y) { S.player.x = x; S.player.y = y; },
+    setLives: function (n) { S.lives = n; },
+    spawnWisp: function (x, y, vx, vy) { addWisp(x, y, vx, vy); },
+    spawnOrb: function (x, y) { addOrb(x, y); },
+    clearWisps: function () { S.wisps = []; },
+    clearOrbs: function () { S.orbs = []; },
+    restart: function () { reset(); }
+  };
+
+  reset();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

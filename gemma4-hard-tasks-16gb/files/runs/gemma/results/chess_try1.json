@@ -1,0 +1,129 @@
+{
+ "build": "chess_try1",
+ "model": "local-gemma4-26b-basalt",
+ "failed": true,
+ "steps": [
+  {
+   "step": "chess",
+   "results": [
+    {
+     "name": "opens, interface present",
+     "ok": true,
+     "detail": "interface present",
+     "seconds": 0.0
+    },
+    {
+     "name": "perft start position",
+     "ok": false,
+     "detail": "start position: got [0, 0, 0, 0] want [20, 400, 8902, 197281]; d1 got 0 want 20; d2 got 0 want 400; d3 got 0 want 8902; d4 got 0 want 197281 in 0.1s",
+     "seconds": 0.1
+    },
+    {
+     "name": "perft Kiwipete (castling, pins, checks)",
+     "ok": false,
+     "detail": "Kiwipete (castling, pins, checks): got [0, 0, 0] want [48, 2039, 97862]; d1 got 0 want 48; d2 got 0 want 2039; d3 got 0 want 97862 in 0.0s",
+     "seconds": 0.0
+    },
+    {
+     "name": "perft position 3 (en passant, discovered checks)",
+     "ok": false,
+     "detail": "position 3 (en passant, discovered checks): got [0, 0, 0, 0] want [14, 191, 2812, 43238]; d1 got 0 want 14; d2 got 0 want 191; d3 got 0 want 2812; d4 got 0 want 43238 in 0.1s",
+     "seconds": 0.1
+    },
+    {
+     "name": "perft position 4 (promotions, checks)",
+     "ok": false,
+     "detail": "position 4 (promotions, checks): got [0, 0, 0] want [6, 264, 9467]; d1 got 0 want 6; d2 got 0 want 264; d3 got 0 want 9467 in 0.1s",
+     "seconds": 0.1
+    },
+    {
+     "name": "perft position 5 (promotion and capture, check)",
+     "ok": false,
+     "detail": "position 5 (promotion and capture, check): got [0, 0, 0] want [44, 1486, 62379]; d1 got 0 want 44; d2 got 0 want 1486; d3 got 0 want 62379 in 0.0s",
+     "seconds": 0.0
+    },
+    {
+     "name": "fen after load",
+     "ok": false,
+     "detail": "fen after load: rk2rr//8/8/8/8/8/R3K2RR41 w KQkq - 0 1",
+     "seconds": 0.1
+    },
+    {
+     "name": "illegal moves refused",
+     "ok": false,
+     "detail": "results [False, False, False, False], fen unchanged: False",
+     "seconds": 0.2
+    },
+    {
+     "name": "special moves in moves()",
+     "ok": false,
+     "detail": "error: RuntimeError(\"page script failed or was cut off: TypeError: Cannot read properties of undefined (reading 'toUpperCase') at FullChess.load (fil<path>")",
+     "seconds": 0.7
+    },
+    {
+     "name": "status: mate, stalemate, draw",
+     "ok": false,
+     "detail": "error: RuntimeError(\"page script failed or was cut off: TypeError: Cannot read properties of undefined (reading 'toUpperCase') at FullChess.load (fil<path>")",
+     "seconds": 0.1
+    },
+    {
+     "name": "mate in one shown on the page",
+     "ok": false,
+     "detail": "error: RuntimeError(\"page script failed or was cut off: TypeError: Cannot read properties of undefined (reading 'toUpperCase') at FullChess.load (fil<path>")",
+     "seconds": 0.1
+    },
+    {
+     "name": "opponent answers with a legal move",
+     "ok": false,
+     "detail": "e2e4 refused",
+     "seconds": 0.1
+    },
+    {
+     "name": "14 moves of play, every reply legal",
+     "ok": false,
+     "detail": "black made an illegal move at ply 1",
+     "seconds": 1.0
+    },
+    {
+     "name": "UI: 64 squares, click e2-e4",
+     "ok": false,
+     "detail": "after clicking e2 then e4 the position is rnbqkbnr/pppppppp//8/8/8/PPPPPPPPP/RNBQKBNR21",
+     "seconds": 0.5
+    },
+    {
+     "name": "UI: promotion choice",
+     "ok": false,
+     "detail": "error: RuntimeError(\"page script failed or was cut off: TypeError: Cannot read properties of undefined (reading 'toUpperCase') at FullChess.load (fil<path>")",
+     "seconds": 0.1
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 2,
+    "total": 16,
+    "failed": [
+     "perft start position",
+     "perft Kiwipete (castling, pins, checks)",
+     "perft position 3 (en passant, discovered checks)",
+     "perft position 4 (promotions, checks)",
+     "perft position 5 (promotion and capture, check)",
+     "fen after load",
+     "illegal moves refused",
+     "special moves in moves()",
+     "status: mate, stalemate, draw",
+     "mate in one shown on the page",
+     "opponent answers with a legal move",
+     "14 moves of play, every reply legal",
+     "UI: 64 squares, click e2-e4",
+     "UI: promotion choice"
+    ]
+   }
+  }
+ ],
+ "checked": "2026-12-01 21:58:39"
+}

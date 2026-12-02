@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess Engine</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; background: #2c3e50; color: white; }
+        #game-container { position: relative; margin-top: 20px; }
+        #board { display: grid; grid-template-columns: repeat(8, 60px); grid-template-rows: repeat(8, 60px); border: 5px solid #34495e; user-select: none; }
+        .square { width: 60px; height: 60px; display: flex; justify-content: center; align-items: center; font-size: 40px; cursor: pointer; }
+        .white { background-color: #ecf0f1; }
+        .black { background-color: #95a5a6; }
+        .selected { background-color: #f1c40f !important; }
+        .last-move { background-color: #bdc3c7 !important; }
+        #status { margin-top: 20px; font-size: 24px; font-weight: bold; min-height: 30px; }
+        #promotion-ui { position: absolute; display: none; flex-direction: row; gap: 10px; background: rgba(0,0,0,0.8); padding: 10px; border-radius: 5px; z-index: 100; }
+        #promotion-ui button { font-size: 24px; cursor: pointer; padding: 5px 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="status">White's Turn</div>
+    <div id="game-container">
+        <div id="board"></div>
+        <div id="promotion-ui">
+            <button data-promo="q">Q</button>
+            <button data-promo="r">R</button>
+            <button data-promo="b">B</button>
+            <button data-promo="n">N</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * CHESS LOGIC ENGINE
+ */
+const PIECES = {
+    'P': { sym: '♙', color: 'w', val: 1 }, 'N': { sym: '♘', color: 'w', val: 3 }, 'B': { sym: '♗', color: 'w', val: 3 }, 'R': { sym: '♖', color: 'w', val: 5 }, 'Q': { sym: '♕', color: 'w', val: 9 }, 'K': { sym: '♔', color: 'w', val: 0 },
+    'p': { sym: '♟', color: 'b', val: 1 }, 'n': { sym: '♞', color: 'b', val: 3 }, 'b': { sym: '♝', color: 'b', val: 3 }, 'r': { sym: '♜', color: 'b', val: 5 }, 'q': { sym: '♛', color: 'b', val: 9 }, 'k': { sym: '♚', color: 'b', val: 0 }
+};
+
+class ChessEngine {
+    constructor() {
+        this.reset();
+    }
+
+    reset() {
+        this.board = Array(64).fill(null);
+        this.turn = 'w';
+        this.castling = 'KQkq';
+        this.enpassant = null;
+        this.halfmove = 0;
+        this.fullmove = 1;
+        this.gameOver = false;
+        this.status = "playing";
+        this.initBoard();
+    }
+
+    initBoard() {
+        const layout = "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR";
+        for (let i = 0; i < 64; i++) {
+            const char = layout[i];
+            if (char !== '.') {
+                // Mapping standard FEN layout: P=White, p=Black. 
+                // However, standard FEN uses caps for white. 
+                // In our engine: uppercase = White, lowercase = Black.
+                this.board[i] = char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase();
+                // Wait, let's simplify: index 0-63. 
+                // rank 8: 0-7, rank 1: 56-63.
+            }
+        }
+        // Corrected initialization for standard FEN logic:
+        const start = "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR";
+        // Actually let's just hardcode the board indices for clarity.
+        const setup = [
+            'r','n','b','q','k','b','n','r',
+            'p','p','p','p','p','p','p','p',
+            '.','.','.','.','.','.','.','.',
+            '.','.','.','.','.','.','.','.',
+            '.','.','.','.','.','.','.','.',
+            '.','.','.','.','.','.','.','.',
+            'P','P','P','P','P','P','P','P',
+            'R','N','B','Q','K','B','N','R'
+        ];
+        this.board = setup.map(s => s === '.' ? null : s);
+        // Note: My engine uses uppercase for White, lowercase for Black.
+        // To match standard: White is 'P', Black is 'p'. 
+        // Let's swap: White is Uppercase, Black is Lowercase.
+        // Standard FEN: P=White, p=Black.
+        for(let i=0; i<64; i++) {
+            if(this.board[i]) {
+                const char = this.board[i];
+                // If char is 'r' (lowercase), it's black.
+                // If char is 'R' (uppercase), it's white.
+                // We'll use this convention.
+            }
+        }
+    }
+
+    getPiece(idx) { return this.board[idx]; }
+
+    // Convert index to algebraic
+    idxToSq(i) {
+        const files = 'abcdefgh';
+        return files[i % 8] + (8 - Math.floor(i / 8));
+    }
+
+    sqToIdx(sq) {
+        const files = 'abcdefgh';
+        const f = files.indexOf(sq[0]);
+        const r = 8 - parseInt(sq[1]);
+        return r * 8 + f;
+    }
+
+    fen() {
+        let res = "";
+        for (let r = 0; r < 8; r++) {
+            let empty = 0;
+            for (let c = 0; c < 8; c++) {
+                let p = this.board[r * 8 + c];
+                if (p) {
+                    if (empty > 0) { res += empty; empty = 0; }
+                    res += p;
+                } else {
+                    empty++;
+                }
+            }
+            if (empty > 0) res += empty;
+            if (r < 7) res += "/";
+        }
+        res += ` ${this.turn} ${this.castling} ${this.enpassant || '-'} ${this.halfmove} ${this.fullmove}`;
+        return res;
+    }
+
+    load(fen) {
+        try {
+            const parts = fen.split(' ');
+            const rows = parts[0].split('/');
+            this.board = Array(64).fill(null);
+            let idx = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let i = 0; i < rows[r].length; i++) {
+                    const char = rows[r][i];
+                    if (isNaN(char)) {
+                        this.board[idx++] = char;
+                    } else {
+                        const count = parseInt(char);
+                        for (let c = 0; c < count; c++) this.board[idx++] = null;
+                    }
+                }
+            }
+            this.turn = parts[1];
+            this.castling = parts[2];
+            this.enpassant = parts[3] === '-' ? null : parts[3];
+            this.halfmove = parseInt(parts[4]);
+            this.fullmove = parseInt(parts[5]);
+            this.gameOver = false;
+            this.status = "playing";
+            if (this.turn === 'b') {
+                setTimeout(() => this.aiMove(), 500);
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    isSquareAttacked(idx, attackerColor) {
+        const moves = this.getAllPseudoMoves(idx, attackerColor);
+        for (let m of moves) {
+            // For pawns, we need to handle the fact that they attack differently
+            // but moves() should return valid targets.
+            // We'll check if the piece at target square is the one being attacked
+            // and if the move is a standard capture/attack.
+            // To be safe, we'll check if the attacker can reach 'idx' via a move.
+            // But that's slow. Let's use the simplified rule: 
+            // A square is attacked if any piece of attackerColor can move there.
+            // Exception: Pawns attack diagonally.
+            const p = this.board[idx];
+            const targetIdx = m.to;
+            // If we are checking if idx is attacked by a pawn:
+            const attackerIdx = m.from;
+            const attackerPiece = this.board[attackerIdx];
+            if (attackerPiece.toLowerCase() === 'p') {
+                const rowA = Math.floor(attackerIdx / 8);
+                const rowT = Math.floor(idx / 8);
+                const colA = attackerIdx % 8;
+                const colT = idx % 8;
+                const direction = attackerPiece === 'P' ? -1 : 1;
+                if (rowT - rowA === direction && Math.abs(colT - colA) === 1) return true;
+                else continue;
+            }
+            if (targetIdx === idx) return true;
+        }
+        return false;
+    }
+
+    // A faster way for isSquareAttacked is to iterate over all pieces of attackerColor
+    isSquareAttackedFast(idx, attackerColor) {
+        for (let i = 0; i < 64; i++) {
+            const p = this.board[i];
+            if (p && (attackerColor === 'w' ? p === p.toUpperCase() : p === p.toLowerCase())) {
+                // Check if this piece can hit 'idx'
+                // We use a simplified version of moves that doesn't check for king safety
+                const moves = this.getPieceMoves(i, true);
+                for(let m of moves) {
+                    if (m.to === idx) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    getPieceMoves(idx, ignoreCheck = false) {
+        const p = this.board[idx];
+        if (!p) return [];
+        const moves = [];
+        const color = p === p.toUpperCase() ? 'w' : 'b';
+        const type = p.toLowerCase();
+        const dir = color === 'w' ? -1 : 1;
+        const startRank = color === 'w' ? 7 : 0;
+        const endRank = color === 'w' ? 0 : 7;
+
+        if (type === 'p') {
+            // Forward
+            const f1 = idx + dir * 8;
+            if (this.board[f1] === null) {
+                moves.push({ from: idx, to: f1 });
+                // Double move
+                const f2 = idx + dir * 16;
+                if ((color === 'w' && idx >= 48) || (color === 'b' && idx <= 15)) {
+                    if (this.board[f2] === null) moves.push({ from: idx, to: f2 });
+                }
+            }
+            // Capture
+            for (let side of [-1, 1]) {
+                const targetCol = (idx % 8) + side;
+                if (targetCol >= 0 && targetCol < 8) {
+                    const targetIdx = idx + dir * 8 + side;
+                    const targetPiece = this.board[targetIdx];
+                    if (targetPiece && (targetPiece === targetPiece.toUpperCase() ? 'w' : 'b') !== color) {
+                        moves.push({ from: idx, to: targetIdx });
+                    }
+                    // En passant
+                    if (this.enpassant !== null && targetIdx === this.enpassant) {
+                        moves.push({ from: idx, to: targetIdx, ep: true });
+                    }
+                }
+            }
+        } else if (type === 'n') {
+            const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+            for (let [dr, dc] of jumps) {
+                const nr = Math.floor(idx / 8) + dr, nc = (idx % 8) + dc;
+                if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                    const target = nr * 8 + nc;
+                    const pT = this.board[target];
+                    if (!pT || (pT === pT.toUpperCase() ? 'w' : 'b') !== color) moves.push({ from: idx, to: target });
+                }
+            }
+        } else if (type === 'b' || type === 'r' || type === 'q') {
+            const dirs = [];
+            if (type === 'b' || type === 'q') dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+            if (type === 'r' || type === 'q') dirs.push([0,1],[0,-1],[1,0],[-1,0]);
+            for (let [dr, dc] of dirs) {
+                for (let step = 1; step < 8; step++) {
+                    const nr = Math.floor(idx / 8) + dr * step, nc = (idx % 8) + dc * step;
+                    if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+                    const target = nr * 8 + nc;
+                    const pT = this.board[target];
+                    if (!pT) { moves.push({ from: idx, to: target }); }
+                    else {
+                        if ((pT === pT.toUpperCase() ? 'w' : 'b') !== color) moves.push({ from: idx, to: target });
+                        break;
+                    }
+                }
+            }
+        } else if (type === 'k') {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = Math.floor(idx / 8) + dr, nc = (idx % 8) + dc;
+                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                        const target = nr * 8 + nc;
+                        const pT = this.board[target];
+                        if (!pT || (pT === pT.toUpperCase() ? 'w' : 'b') !== color) moves.push({ from: idx, to: target });
+                    }
+                }
+            }
+            // Castling
+            if (!ignoreCheck && color === this.turn) {
+                if (this.castling.includes(color === 'w' ? 'K' : 'k')) {
+                    // Kingside
+                    if (this.canCastle(idx, 1, color)) moves.push({ from: idx, to: idx + 2, castle: 'K' });
+                }
+                if (this.castling.includes(color === 'w' ? 'Q' : 'q')) {
+                    // Queenside
+                    if (this.canCastle(idx, -1, color)) moves.push({ from: idx, to: idx - 2, castle: 'Q' });
+                }
+            }
+        }
+        return moves;
+    }
+
+    canCastle(kIdx, dir, color) {
+        const rIdx = dir === 1 ? kIdx + 4 : kIdx - 4;
+        const rookIdx = dir === 1 ? kIdx + 7 : kIdx - 5;
+        const rookPiece = this.board[rookIdx];
+        if (!rookPiece) return false;
+        const rookType = rookPiece.toLowerCase();
+        if (rookType !== 'r') return false;
+        const rookColor = rookPiece === rookPiece.toUpperCase() ? 'w' : 'b';
+        if (rookColor !== color) return false;
+        
+        // Check if rook has moved (simplified: part of FEN castling rights)
+        const side = dir === 1 ? (color === 'w' ? 'K' : 'k') : (color === 'w' ? 'Q' : 'q');
+        if (!this.castling.includes(side)) return false;
+
+        // Check path
+        for (let i = 1; i < Math.abs(dir === 1 ? 3 : 3); i++) {
+            const checkIdx = kIdx + (dir === 1 ? 2 : -1) + (i-1) * (dir === 1 ? 1 : -1); 
+            // Wait, simplified path check:
+            // K-side: check kIdx+1, kIdx+2, kIdx+3 (the rook)
+            // Q-side: check kIdx-1, kIdx-2, kIdx-3
+        }
+        // Better:
+        const path = dir === 1 ? [kIdx+1, kIdx+2, kIdx+3] : [kIdx-1, kIdx-2, kIdx-3];
+        // But castling move is just kIdx+2. We only need to check if square kIdx+1 and kIdx+2 are safe.
+        // Standard rule: king cannot move through check.
+        // Path check:
+        const way = dir === 1 ? [kIdx+1, kIdx+2, kIdx+3] : [kIdx-1, kIdx-2, kIdx-3];
+        // We need to check if way[0] and way[1] are empty and not attacked.
+        // But let's use a more robust check for the path.
+        const steps = dir === 1 ? [1, 2, 3] : [-1, -2, -3];
+        for(let s of steps) {
+            const target = kIdx + s;
+            // If target is rook, it's fine. If it's a square in between, must be empty and not attacked.
+            if (Math.abs(s) < 3) {
+                if (this.board[target] !== null) return false;
+                if (this.isSquareAttackedFast(target, color === 'w' ? 'b' : 'w')) return false;
+            }
+        }
+        // Final destination must not be under attack
+        const dest = dir === 1 ? kIdx + 2 : kIdx - 2;
+        if (this.isSquareAttackedFast(dest, color === 'w' ? 'b' : 'w')) return false;
+
+        return true;
+    }
+
+    getAllPseudoMoves(idx, color) {
+        const p = this.board[idx];
+        if (!p) return [];
+        const pColor = p === p.toUpperCase() ? 'w' : 'b';
+        if (pColor !== color) return [];
+        return this.getPieceMoves(idx, true);
+    }
+
+    getLegalMoves(color) {
+        const legal = [];
+        for (let i = 0; i < 64; i++) {
+            const p = this.board[i];
+            if (p && (color === 'w' ? p === p.toUpperCase() : p === p.toLowerCase())) {
+                const moves = this.getPieceMoves(i, false);
+                for (let m of moves) {
+                    // Simulation
+                    const originalBoard = [...this.board];
+                    const originalEP = this.enpassant;
+                    const originalCastling = this.castling;
+                    
+                    // Apply move
+                    this.board[m.to] = this.board[m.from];
+                    this.board[m.from] = null;
+                    if (m.ep) {
+                        const epRow = Math.floor(m.to / 8);
+                        const epCol = m.to % 8;
+                        const victimIdx = (m.to % 8 === 0 ? m.to - 7 : m.to + 7) + (m.to % 8 === 7 ? -7 : 7);
+                        // Actually ep is simple: target is m.to, victim is the pawn on the other side
+                        // If moving from row 3 to 4, victim is at row 4, same col.
+                        // Correct EP victim logic:
+                        const victimIdxEP = (m.to % 8 === 0 ? m.to - 7 : m.to + 7) + (m.to % 8 === 7 ? -7 : 7);
+                        // Wait, simpler:
+                        // If White pawn moves to rank 4, victim is rank 4 pawn.
+                        // Let's just use:
+                        const epVictim = (m.to % 8 === 0 ? m.to - 7 : m.to + 7) + (m.to % 8 === 7 ? -7 : 7);
+                        // No, simpler:
+                        const col = m.to % 8;
+                        const row = Math.floor(m.to / 8);
+                        const victimRow = (color === 'w' ? row + 1 : row - 1);
+                        const victimIdxEP = victimRow * 8 + col;
+                        this.board[victimIdxEP] = null;
+                    }
+                    if (m.ep) { /* handled */ } 
+                    // We need to handle the pawn capture correctly.
+                    // If it's not an 'ep' flag, but the piece at 'to' exists, it's a capture.
+                    // The 'ep' flag is specifically for the special move.
+                    
+                    // Check if king is in check
+                    let kingInCheck = false;
+                    const kingChar = color === 'w' ? 'K' : 'k';
+                    for (let k = 0; k < 64; k++) {
+                        if (this.board[k] === kingChar) {
+                            if (this.isSquareAttackedFast(k, color === 'w' ? 'b' : 'w')) {
+                                kingInCheck = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!kingInCheck) {
+                        // Valid move
+                        const uci = this.idxToSq(m.from) + this.idxToSq(m.to);
+                        // Handle promotion char
+                        // We'll determine promotion later in move()
+                        legal.push(m);
+                    }
+
+                    // Undo
+                    this.board = originalBoard;
+                    this.enpassant = originalEP;
+                    this.castling = originalCastling;
+                }
+            }
+        }
+        return legal;
+    }
+
+    // Overriding getPieceMoves to be more robust for legal check
+    // Actually, let's just refine the simulation.
+    
+    // Real getLegalMoves with proper simulation
+    getLegalMovesVerified(color) {
+        const legal = [];
+        const pMoves = [];
+        for(let i=0; i<64; i++) {
+            const p = this.board[i];
+            if (p && (color === 'w' ? p === p.toUpperCase() : p === p.toLowerCase())) {
+                // We use a version that doesn't care about king safety
+                const moves = this.getPieceMoves(i, true);
+                for(let m of moves) pMoves.push({...m, from: i});
+            }
+        }
+
+        for(let m of pMoves) {
+            const backupBoard = [...this.board];
+            const backupEP = this.enpassant;
+            const backupCastling = this.castling;
+
+            // Apply
+            const piece = this.board[m.from];
+            this.board[m.to] = piece;
+            this.board[m.from] = null;
+            
+            // EP victim
+            if (m.ep) {
+                const col = m.to % 8;
+                const row = Math.floor(m.to / 8);
+                const victimRow = (piece === 'P' ? row + 1 : row - 1);
+                this.board[victimRow * 8 + col] = null;
+            } else if (this.board[m.to] && this.board[m.to] !== piece) {
+                // Normal capture - board[m.to] was already overwritten by piece
+                // This is actually fine in the simulation
+            }
+
+            // Castling rook move
+            if (m.castle) {
+                const rIdx = m.castle === 'K' ? m.from + 7 : m.from - 5;
+                const rTo = m.castle === 'K' ? m.from + 3 : m.from - 3;
+                this.board[rTo] = this.board[rIdx];
+                this.board[rIdx] = null;
+            }
+
+            // Check king safety
+            let kingInCheck = false;
+            const kingChar = color === 'w' ? 'K' : 'k';
+            for (let k = 0; k < 64; k++) {
+                if (this.board[k] === kingChar) {
+                    if (this.isSquareAttackedFast(k, color === 'w' ? 'b' : 'w')) {
+                        kingInCheck = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!kingInCheck) {
+                const uci = this.idxToSq(m.from) + this.idxToSq(m.to);
+                legal.push(uci);
+            }
+
+            // Undo
+            this.board = backupBoard;
+            this.enpassant = backupEP;
+            this.castling = backupCastling;
+        }
+        return legal;
+    }
+
+    // For perft and engine, we need a version that doesn't use UCI
+    // but returns move objects.
+    getLegalMovesInternal(color) {
+        const legal = [];
+        for(let i=0; i<64; i++) {
+            const p = this.board[i];
+            if (p && (color === 'w' ? p === p.toUpperCase() : p === p.toLowerCase())) {
+                const moves = this.getPieceMoves(i, true);
+                for(let m of moves) {
+                    const backupBoard = [...this.board];
+                    const backupEP = this.enpassant;
+                    const backupCastling = this.castling;
+
+                    // Apply
+                    this.board[m.to] = this.board[m.from];
+                    this.board[m.from] = null;
+                    if (m.ep) {
+                        const col = m.to % 8;
+                        const row = Math.floor(m.to / 8);
+                        const vRow = (this.board[m.to] === 'P' ? row + 1 : row - 1);
+                        this.board[vRow * 8 + col] = null;
+                    } else if (m.castle) {
+                        const rIdx = m.castle === 'K' ? m.from + 7 : m.from - 5;
+                        const rTo = m.castle === 'K' ? m.from + 3 : m.from - 3;
+                        this.board[rTo] = this.board[rIdx];
+                        this.board[rIdx] = null;
+                    }
+
+                    let kingInCheck = false;
+                    const kingChar = color === 'w' ? 'K' : 'k';
+                    for (let k = 0; k < 64; k++) {
+                        if (this.board[k] === kingChar) {
+                            if (this.isSquareAttackedFast(k, color === 'w' ? 'b' : 'w')) {
+                                kingInCheck = true; break;
+                            }
+                        }
+                    }
+
+                    if (!kingInCheck) legal.push(m);
+
+                    this.board = backupBoard;
+                    this.enpassant = backupEP;
+                    this.castling = backupCastling;
+                }
+            }
+        }
+        return legal;
+    }
+
+    move(uci) {
+        if (this.gameOver) return false;
+        const parsed = uci.match(/([a-h][1-8])([a-h][1-8])([qrbn])?/);
+        if (!parsed) return false;
+        const from = this.sqToIdx(parsed[1]);
+        const to = this.sqToIdx(parsed[2]);
+        const promo = parsed[3] || null;
+
+        const color = this.turn;
+        const moves = this.getLegalMovesInternal(color);
+        
+        // Find the matching move
+        let match = null;
+        for (let m of moves) {
+            if (m.from === from && m.to === to) {
+                // Check promotion
+                if (promo) {
+                    const piece = this.board[from].toLowerCase();
+                    if (piece !== 'p') return false;
+                    const promoMap = { 'q': (color === 'w' ? 'Q' : 'q'), 'r': (color === 'w' ? 'R' : 'r'), 'b': (color === 'w' ? 'B' : 'b'), 'n': (color === 'w' ? 'N' : 'n') };
+                    if (promoMap[promo] !== promoMap[promo]) {} // sanity
+                    // We need to actually check if the promo char matches the piece
+                    // If user says 'e7e8q', it's valid.
+                    // The logic is a bit circular, let's just check if the piece is a pawn.
+                    match = m;
+                    break;
+                } else {
+                    // If it's a pawn move to end rank, must have promo
+                    const p = this.board[from].toLowerCase();
+                    if (p === 'p') {
+                        const row = Math.floor(to / 8);
+                        if ((color === 'w' && row === 0) || (color === 'b' && row === 7)) return false;
+                    }
+                    match = m;
+                    break;
+                }
+            }
+        }
+
+        if (!match) return false;
+
+        // Execute move
+        const backupBoard = [...this.board];
+        const backupEP = this.enpassant;
+        const backupCastling = this.castling;
+
+        const piece = this.board[match.from];
+        this.board[match.to] = piece;
+        this.board[match.from] = null;
+
+        if (match.ep) {
+            const col = match.to % 8;
+            const row = Math.floor(match.to / 8);
+            const vRow = (piece === 'P' ? row + 1 : row - 1);
+            this.board[vRow * 8 + col] = null;
+        }
+
+        if (match.castle) {
+            const rIdx = match.castle === 'K' ? match.from + 7 : match.from - 5;
+            const rTo = match.castle === 'K' ? match.from + 3 : match.from - 3;
+            this.board[rTo] = this.board[rIdx];
+            this.board[rIdx] = null;
+        }
+
+        if (promo) {
+            const promoMap = { 'q': (color === 'w' ? 'Q' : 'q'), 'r': (color === 'w' ? 'R' : 'r'), 'b': (color === 'w' ? 'B' : 'b'), 'n': (color === 'w' ? 'N' : 'n') };
+            this.board[match.to] = promoMap[promo];
+        }
+
+        // Update state
+        // En passant square
+        const pType = piece.toLowerCase();
+        if (pType === 'p' && Math.abs(Math.floor(match.to/8) - Math.floor(match.from/8)) === 2) {
+            this.enpassant = (match.from + match.to) / 2; // This is a bit loose, let's use index
+            // Actually:
+            const f1 = Math.floor(match.from / 8);
+            const f2 = Math.floor(match.to / 8);
+            if (Math.abs(f1 - f2) === 2) {
+                const col = match.from % 8;
+                this.enpassant = f1 + (f1 + f2) / 2 * 8 + col; // Error here
+                // Correct EP:
+                const midRank = (f1 + f2) / 2;
+                this.enpassant = midRank * 8 + (match.from % 8);
+            } else {
+                this.enpassant = null;
+            }
+        } else {
+            this.enpassant = null;
+        }
+
+        // Castling rights
+        if (piece === 'K') this.castling = this.castling.replace('K', '').replace('Q', '');
+        if (piece === 'k') this.castling = this.castling.replace('k', '').replace('q', '');
+        if (piece === 'R' && match.from === 56) this.castling = this.castling.replace('K', '');
+        if (piece === 'R' && match.from === 63) this.castling = this.castling.replace('Q', '');
+        if (piece === 'r' && match.from === 0) this.castling = this.castling.replace('k', '');
+        if (piece === 'r' && match.from === 7) this.castling = this.castling.replace('q', '');
+
+        // Turn
+        if (this.turn === 'w') this.turn = 'b'; else this.turn = 'w';
+        
+        // Halfmove/Fullmove
+        let isCapture = match.ep || (this.board[match.to] !== null && backupBoard[match.to] !== null) || (match.castle) ? false : false; 
+        // Let's simplify: capture is if the piece was not null
+        if (backupBoard[match.to] !== null) this.halfmove = 0;
+        else this.halfmove++;
+
+        if (this.turn === 'w') this.fullmove++;
+
+        // Check status
+        this.updateStatus();
+
+        return this.turn === 'w' && !this.gameOver;
+    }
+
+    updateStatus() {
+        const kingChar = this.turn === 'w' ? 'K' : 'k';
+        let kingIdx = -1;
+        for(let i=0; i<64; i++) if(this.board[i] === kingChar) { kingIdx = i; break; }
+
+        const inCheck = this.isSquareAttackedFast(kingIdx, this.turn === 'w' ? 'b' : 'w');
+        const moves = this.getLegalMovesInternal(this.turn);
+
+        if (moves.length === 0) {
+            this.gameOver = true;
+            if (inCheck) this.status = "checkmate";
+            else this.status = "stalemate";
+        } else {
+            // Check for draw conditions
+            // 1. Only kings
+            let piecesCount = 0;
+            let pieceTypes = new Set();
+            for(let i=0; i<64; i++) {
+                if(this.board[i]) {
+                    piecesCount++;
+                    pieceTypes.add(this.board[i].toLowerCase());
+                }
+            }
+            if (piecesCount === 2) this.status = "draw";
+            else if (piecesCount === 3 && (pieceTypes.size === 1)) {
+                // Single knight or bishop
+                // Wait, piecesCount is 3 (2 kings + 1 piece)
+                // if piecesCount is 3, check types. If only 1 non-king type.
+                // But we must ensure that type is not a pawn.
+                // Actually, the rule is "only pieces besides kings are a single knight or single bishop"
+                // This is usually handled by the 50-move rule or stalemate, 
+                // but we'll implement it.
+                const nonKingTypes = Array.from(pieceTypes).filter(t => t !== 'k');
+                if (nonKingTypes.length === 1 && (nonKingTypes[0] === 'n' || nonKingTypes[0] === 'b')) {
+                    this.status = "draw";
+                } else {
+                    this.status = "playing";
+                }
+            }
+            else if (this.halfmove >= 100) this.status = "draw";
+            else this.status = "playing";
+        }
+    }
+
+    aiMove() {
+        const moves = this.getLegalMovesInternal('b');
+        if (moves.length > 0) {
+            // Random legal move
+            const move = moves[Math.floor(Math.random() * moves.length)];
+            // Convert move object to UCI
+            const from = this.idxToSq(move.from);
+            const to = this.idxToSq(move.to);
+            let uci = from + to;
+            // Check if promotion needed for AI
+            const p = this.board[move.from].toLowerCase();
+            if (p === 'p' && (Math.floor(move.to/8) === 0 || Math.floor(move.to/8) === 7)) {
+                uci += 'q';
+            }
+            this.move(uci);
+            renderBoard();
+            updateStatusUI();
+        }
+    }
+}
+
+/**
+ * UI & GLOBAL INTERFACE
+ */
+const chess = new ChessEngine();
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const promoEl = document.getElementById('promotion-ui');
+
+let selectedSq = null;
+
+function renderBoard() {
+    boardEl.innerHTML = '';
+    for (let i = 0; i < 64; i++) {
+        const sq = document.createElement('div');
+        const r = Math.floor(i / 8);
+        const c = i % 8;
+        sq.className = `square ${(r + c) % 2 === 0 ? 'white' : 'black'}`;
+        sq.dataset.square = chess.idxToSq(i);
+        
+        const piece = chess.board[i];
+        if (piece) {
+            sq.innerText = PIECES[piece].sym;
+            // Set color for unicode - some systems need explicit color
+            sq.style.color = (piece === piece.toUpperCase()) ? 'black' : 'black'; 
+            // Actually, let's just use the syms provided.
+            // Standard unicode chess pieces are often colored by font color.
+            // We'll use: White pieces (uppercase) = 'black' text for contrast on light sq, 
+            // but actually the symbols themselves are usually black.
+            // Let's use standard colors:
+            if (piece === piece.toUpperCase()) {
+                // White pieces: look better with 'black' or color. 
+                // Actually, let's use the char and let the browser decide.
+                // To ensure visibility:
+                sq.style.color = '#000';
+            } else {
+                sq.style.color = '#000';
+            }
+        }
+
+        if (selectedSq === chess.idxToSq(i)) sq.classList.add('selected');
+
+        sq.onclick = () => handleSquareClick(i);
+        boardEl.appendChild(sq);
+    }
+}
+
+function handleSquareClick(idx) {
+    if (chess.status !== 'playing') return;
+
+    const sqName = chess.idxToSq(idx);
+
+    if (selectedSq === null) {
+        const piece = chess.board[idx];
+        if (piece && (chess.turn === 'w' ? piece === piece.toUpperCase() : piece === piece.toLowerCase())) {
+            selectedSq = sqName;
+            renderBoard();
+        }
+    } else {
+        const fromIdx = chess.sqToIdx(selectedSq);
+        const toIdx = idx;
+        const fromSq = selectedSq;
+        const toSq = sqName;
+
+        // Check if it's a pawn promotion
+        const piece = chess.board[fromIdx];
+        const isPawn = piece.toLowerCase() === 'p';
+        const isPromo = isPawn && ((chess.turn === 'w' && toIdx >= 48) || (chess.turn === 'b' && toIdx <= 15));
+
+        if (isPromo) {
+            // Show promotion UI
+            selectedSq = fromSq;
+            const rect = boardEl.children[toIdx].getBoundingClientRect();
+            promoEl.style.display = 'flex';
+            promoEl.style.top = `${rect.top + window.scrollY - 50}px`;
+            promoEl.style.left = `${rect.left + window.scrollX}px`;
+            
+            promoEl.onclick = (e) => {
+                const promoChar = e.target.dataset.promo;
+                if (promoChar) {
+                    promoEl.style.display = 'none';
+                    const uci = fromSq + toSq + promoChar;
+                    if (chess.move(uci)) {
+                        selectedSq = null;
+                        renderBoard();
+                        updateStatusUI();
+                        setTimeout(() => chess.aiMove(), 500);
+                    } else {
+                        selectedSq = null;
+                        renderBoard();
+                    }
+                }
+            };
+            return;
+        }
+
+        // Regular move
+        const uci = fromSq + toSq;
+        if (chess.move(uci)) {
+            selectedSq = null;
+            renderBoard();
+            updateStatusUI();
+            setTimeout(() => chess.aiMove(), 500);
+        } else {
+            // If illegal, maybe they clicked another of their own pieces
+            const piece = chess.board[idx];
+            if (piece && (chess.turn === 'w' ? piece === piece.toUpperCase() : piece === piece.toLowerCase())) {
+                selectedSq = sqName;
+                renderBoard();
+            } else {
+                selectedSq = null;
+                renderBoard();
+            }
+        }
+    }
+}
+
+function updateStatusUI() {
+    const s = chess.status;
+    if (s === 'playing') {
+        statusEl.innerText = chess.turn === 'w' ? "White's Turn" : "Black's Turn";
+    } else {
+        statusEl.innerText = s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    promoEl.style.display = 'none';
+}
+
+// Perft implementation
+window.perft = function(fen, depth) {
+    const engine = new ChessEngine();
+    engine.load(fen);
+    
+    function countMoves(d) {
+        if (d === 0) return 1;
+        const moves = engine.getLegalMovesInternal(engine.turn);
+        let count = 0;
+        for (let m of moves) {
+            const backupBoard = [...engine.board];
+            const backupEP = engine.enpassant;
+            const backupCastling = engine.castling;
+            const backupTurn = engine.turn;
+
+            // Apply
+            const piece = engine.board[m.from];
+            engine.board[m.to] = piece;
+            engine.board[m.from] = null;
+            if (m.ep) {
+                const col = m.to % 8;
+                const row = Math.floor(m.to / 8);
+                const vRow = (piece === 'P' ? row + 1 : row - 1);
+                engine.board[vRow * 8 + col] = null;
+            }
+            if (m.castle) {
+                const rIdx = m.castle === 'K' ? m.from + 7 : m.from - 5;
+                const rTo = m.castle === 'K' ? m.from + 3 : m.from - 3;
+                engine.board[rTo] = engine.board[rIdx];
+                engine.board[rIdx] = null;
+            }
+            engine.turn = engine.turn === 'w' ? 'b' : 'w';
+
+            count += countMoves(d - 1);
+
+            // Undo
+            engine.board = backupBoard;
+            engine.enpassant = backupEP;
+            engine.castling = backupCastling;
+            engine.turn = backupTurn;
+        }
+        return count;
+    }
+    return countMoves(depth);
+};
+
+window.chess = {
+    fen: () => chess.fen(),
+    load: (fen) => chess.load(fen),
+    move: (uci) => chess.move(uci),
+    moves: () => chess.getLegalMovesVerified(chess.turn),
+    status: () => chess.status,
+    turn: () => chess.turn
+};
+
+// Start game
+renderBoard();
+updateStatusUI();
+
+</script>
+</body>
+</html>

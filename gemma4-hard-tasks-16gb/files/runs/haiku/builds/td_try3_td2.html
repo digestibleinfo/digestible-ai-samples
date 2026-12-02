@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ember Gate</title>
+<style>
+  body {
+    margin: 0;
+    background: #0d0b09;
+    color: #f0d9b5;
+    font-family: "Segoe UI", Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 10px;
+  }
+  h1 { margin: 0; font-size: 22px; color: #ff8a3d; letter-spacing: 3px; }
+  #hud { display: flex; gap: 24px; font-size: 16px; }
+  #hud b { color: #ffd27a; }
+  #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: #2a211a;
+    color: #f0d9b5;
+    border: 1px solid #6b4a2b;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button:hover:not(:disabled) { background: #3d2e22; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.sel { border-color: #ff8a3d; box-shadow: 0 0 6px #ff8a3d; color: #ffd27a; }
+  canvas {
+    display: block;
+    width: 768px;
+    height: 480px;
+    border: 1px solid #3a2a1e;
+    background: #000;
+    cursor: pointer;
+  }
+  #msg { min-height: 20px; font-size: 14px; color: #c9a27a; }
+</style>
+</head>
+<body>
+<h1>EMBER GATE</h1>
+<div id="hud">
+  <span>Money: <b id="money">0</b></span>
+  <span>Lives: <b id="lives">0</b></span>
+  <span>Wave: <b id="wave">0</b> / 5</span>
+  <span>Kills: <b id="kills">0</b></span>
+</div>
+<div id="controls">
+  <button data-tower="pulse">Pulse tower (50)</button>
+  <button data-tower="frost">Frost tower (70)</button>
+  <button data-action="start-wave">Start wave</button>
+  <button data-action="restart">Restart</button>
+</div>
+<canvas id="board" width="768" height="480"></canvas>
+<div id="msg"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Constants ----------
+  const COLS = 16, ROWS = 10, CELL = 48;
+  const W = COLS * CELL, H = ROWS * CELL;
+  const WAYPOINTS = [[0, 2], [7, 2], [7, 7], [12, 7], [12, 3], [15, 3]];
+  const TOWERS = {
+    pulse: {
+      cost: 50,
+      range: 2.5,
+      damage: 5,
+      cooldown: 30,       // steps (0.5 s)
+      slowSteps: 0         // no slow
+    },
+    frost: {
+      cost: 70,
+      range: 2.0,
+      damage: 1,
+      cooldown: 30,       // steps (0.5 s)
+      slowSteps: 120       // 2.0 s of half-speed movement, restarted by each hit
+    }
+  };
+  const ENEMY_TYPES = {
+    crawler: {
+      hp: 20,
+      speed: 1.5,         // cells per second
+      reward: 10,
+      radius: 12
+    },
+    brute: {
+      hp: 60,
+      speed: 0.8,         // cells per second
+      reward: 25,
+      radius: 15
+    }
+  };
+  const SPAWN_INTERVAL = 72;        // steps (1.2 s)
+  const MAX_WAVES = 5;
+  const BRUTE_FIRST_WAVE = 3;
+  const BRUTES_PER_WAVE = 2;
+  const STEP = 1 / 60;
+
+  // ---------- Path geometry ----------
+  const SEGS = [];
+  const pathCells = new Set();
+  let PATH_LEN = 0;
+  for (let i = 0; i < WAYPOINTS.length - 1; i++) {
+    const a = WAYPOINTS[i], b = WAYPOINTS[i + 1];
+    const len = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    SEGS.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], start: PATH_LEN, len: len });
+    PATH_LEN += len;
+    const dc = Math.sign(b[0] - a[0]), dr = Math.sign(b[1] - a[1]);
+    let c = a[0], r = a[1];
+    pathCells.add(c + "," + r);
+    while (c !== b[0] || r !== b[1]) {
+      c += dc; r += dr;
+      pathCells.add(c + "," + r);
+    }
+  }
+  const LAST_WP = WAYPOINTS[WAYPOINTS.length - 1];
+
+  function isPath(c, r) { return pathCells.has(c + "," + r); }
+
+  // Position in cell units for distance d along the path.
+  function posAt(d) {
+    for (const s of SEGS) {
+      if (d <= s.start + s.len) {
+        const t = (d - s.start) / s.len;
+        return {
+          x: s.ax + (s.bx - s.ax) * t + 0.5,
+          y: s.ay + (s.by - s.ay) * t + 0.5
+        };
+      }
+    }
+    return { x: LAST_WP[0] + 0.5, y: LAST_WP[1] + 0.5 };
+  }
+
+  // ---------- Game state ----------
+  let G = null;
+  let selectedType = null;
+  let message = "";
+  let hover = null;
+
+  function newGame() {
+    G = {
+      status: "playing",
+      money: 100,
+      lives: 10,
+      wave: 0,
+      waveActive: false,
+      kills: 0,
+      towers: [],
+      enemies: [],
+      queue: [],
+      spawned: 0,
+      total: 0,
+      timer: 0,
+      nextId: 1
+    };
+  }
+  newGame();
+
+  function hasTowerType(type) {
+    return typeof type === "string" && Object.prototype.hasOwnProperty.call(TOWERS, type);
+  }
+
+  function findTower(col, row) {
+    for (const t of G.towers) if (t.col === col && t.row === row) return t;
+    return null;
+  }
+
+  function inBounds(col, row) {
+    return Number.isInteger(col) && Number.isInteger(row) &&
+      col >= 0 && col < COLS && row >= 0 && row < ROWS;
+  }
+
+  // Returns null if the build is allowed, otherwise a reason string.
+  function buildReason(col, row, type) {
+    if (!hasTowerType(type)) return "Unknown tower type.";
+    if (G.status !== "playing") return "Game over.";
+    if (!inBounds(col, row)) return "Outside the board.";
+    if (isPath(col, row)) return "Cannot build on the path.";
+    if (findTower(col, row)) return "Cell already has a tower.";
+    if (G.money < TOWERS[type].cost) return "Not enough money.";
+    return null;
+  }
+
+  function place(col, row, type) {
+    if (buildReason(col, row, type) !== null) return false;
+    G.money -= TOWERS[type].cost;
+    G.towers.push({ col: col, row: row, type: type, cd: 0 });
+    return true;
+  }
+
+  function buildWaveQueue(wave) {
+    const queue = [];
+    const crawlers = 4 + 2 * wave;
+    for (let i = 0; i < crawlers; i++) queue.push("crawler");
+    if (wave >= BRUTE_FIRST_WAVE) {
+      for (let i = 0; i < BRUTES_PER_WAVE; i++) queue.push("brute");
+    }
+    return queue;
+  }
+
+  function spawnEnemy() {
+    const type = G.queue[G.spawned];
+    const def = ENEMY_TYPES[type];
+    G.enemies.push({
+      id: G.nextId++,
+      type: type,
+      d: 0,
+      hp: def.hp,
+      maxHp: def.hp,
+      speed: def.speed,
+      reward: def.reward,
+      radius: def.radius,
+      slow: 0
+    });
+    G.spawned++;
+  }
+
+  function startWave() {
+    if (G.status !== "playing" || G.waveActive || G.wave >= MAX_WAVES) return false;
+    G.wave++;
+    G.waveActive = true;
+    G.queue = buildWaveQueue(G.wave);
+    G.total = G.queue.length;
+    G.spawned = 0;
+    G.timer = SPAWN_INTERVAL;
+    spawnEnemy();
+    return true;
+  }
+
+  function pickTarget(t) {
+    const range = TOWERS[t.type].range;
+    const cx = t.col + 0.5, cy = t.row + 0.5;
+    let best = null;
+    for (const e of G.enemies) {
+      if (e.hp <= 0) continue;
+      const p = posAt(e.d);
+      const dist = Math.hypot(p.x - cx, p.y - cy);
+      if (dist <= range && (best === null || e.d > best.d)) best = e;
+    }
+    return best;
+  }
+
+  function step1() {
+    if (G.status !== "playing") return;
+
+    // 1. Spawning
+    if (G.waveActive && G.spawned < G.total) {
+      G.timer--;
+      if (G.timer <= 0) {
+        spawnEnemy();
+        G.timer = SPAWN_INTERVAL;
+      }
+    }
+
+    // 2. Movement and leaks
+    for (const e of G.enemies) {
+      const move = e.speed * STEP;
+      if (e.slow > 0) {
+        e.d += move * 0.5;
+        e.slow--;
+      } else {
+        e.d += move;
+      }
+    }
+    let leaked = 0;
+    G.enemies = G.enemies.filter(function (e) {
+      if (e.d >= PATH_LEN - 1e-9) { leaked++; return false; }
+      return true;
+    });
+    if (leaked > 0) {
+      G.lives -= leaked;
+      if (G.lives <= 0) {
+        G.lives = 0;
+        G.status = "lost";
+        G.enemies = [];
+        G.waveActive = false;
+        return;
+      }
+    }
+
+    // 3. Towers fire
+    for (const t of G.towers) {
+      const def = TOWERS[t.type];
+      if (t.cd > 0) t.cd--;
+      if (t.cd === 0) {
+        const target = pickTarget(t);
+        if (target) {
+          target.hp -= def.damage;
+          if (def.slowSteps > 0) target.slow = def.slowSteps;
+          t.cd = def.cooldown;
+        }
+      }
+    }
+
+    // 4. Kills
+    G.enemies = G.enemies.filter(function (e) {
+      if (e.hp <= 0) {
+        G.kills++;
+        G.money += e.reward;
+        return false;
+      }
+      return true;
+    });
+
+    // 5. Wave end and win check
+    if (G.waveActive && G.spawned >= G.total && G.enemies.length === 0) {
+      G.waveActive = false;
+      if (G.wave >= MAX_WAVES && G.lives >= 1) G.status = "won";
+    }
+  }
+
+  // ---------- Rendering ----------
+  const canvas = document.getElementById("board");
+  const ctx = canvas.getContext("2d");
+
+  function draw() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = c * CELL, y = r * CELL;
+        ctx.fillStyle = isPath(c, r) ? "#4a3324" : ((c + r) % 2 ? "#1e1915" : "#241d18");
+        ctx.fillRect(x, y, CELL, CELL);
+        ctx.strokeStyle = "#2c241e";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+      }
+    }
+
+    // Entry and gate markers
+    ctx.fillStyle = "#ffb347";
+    ctx.beginPath();
+    ctx.arc(0.5 * CELL, 2.5 * CELL, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ff5a1f";
+    ctx.fillRect(15 * CELL + CELL - 6, 3 * CELL + 6, 6, CELL - 12);
+    ctx.font = "11px sans-serif";
+    ctx.fillStyle = "#ffd27a";
+    ctx.fillText("IN", 4, 2 * CELL + 14);
+    ctx.fillText("GATE", 15 * CELL + 2, 3 * CELL + 4);
+
+    // Range preview
+    if (hover) {
+      const existing = findTower(hover.col, hover.row);
+      const canPreview = existing || (selectedType && buildReason(hover.col, hover.row, selectedType) === null);
+      const previewType = existing ? existing.type : selectedType;
+      if (canPreview && previewType) {
+        ctx.beginPath();
+        ctx.arc((hover.col + 0.5) * CELL, (hover.row + 0.5) * CELL, TOWERS[previewType].range * CELL, 0, Math.PI * 2);
+        ctx.fillStyle = previewType === "frost" ? "rgba(120,200,255,0.12)" : "rgba(255,138,61,0.12)";
+        ctx.fill();
+        ctx.strokeStyle = previewType === "frost" ? "rgba(120,200,255,0.6)" : "rgba(255,138,61,0.6)";
+        ctx.stroke();
+      }
+    }
+
+    // Towers
+    for (const t of G.towers) {
+      const x = t.col * CELL, y = t.row * CELL;
+      const isFrost = t.type === "frost";
+      ctx.fillStyle = "#3a2b1f";
+      ctx.fillRect(x + 4, y + 4, CELL - 8, CELL - 8);
+      ctx.strokeStyle = "#7a5532";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8);
+      const cx = x + CELL / 2, cy = y + CELL / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      if (isFrost) {
+        ctx.fillStyle = t.cd > 0 ? "#2f6f8f" : "#8fe3ff";
+      } else {
+        ctx.fillStyle = t.cd > 0 ? "#9c4a1c" : "#ff8a3d";
+      }
+      ctx.fill();
+      ctx.strokeStyle = isFrost ? "#d8f6ff" : "#ffd27a";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Enemies
+    for (const e of G.enemies) {
+      const p = posAt(e.d);
+      const px = p.x * CELL, py = p.y * CELL;
+      const r = e.radius;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fillStyle = e.type === "brute" ? "#7a2414" : "#d9482b";
+      ctx.fill();
+      ctx.strokeStyle = e.slow > 0 ? "#9fe8ff" : "#ffb070";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // HP bar
+      const barW = r * 2 + 4;
+      const bx = px - barW / 2, by = py - (r + 10);
+      ctx.fillStyle = "#3a0d08";
+      ctx.fillRect(bx, by, barW, 4);
+      ctx.fillStyle = "#6ddc6d";
+      ctx.fillRect(bx, by, barW * Math.max(0, e.hp) / e.maxHp, 4);
+    }
+
+    // End overlay
+    if (G.status === "won" || G.status === "lost") {
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "center";
+      ctx.font = "bold 40px sans-serif";
+      if (G.status === "won") {
+        ctx.fillStyle = "#ffd27a";
+        ctx.fillText("VICTORY", W / 2, H / 2 - 10);
+        ctx.font = "18px sans-serif";
+        ctx.fillText("The gate holds.", W / 2, H / 2 + 24);
+      } else {
+        ctx.fillStyle = "#ff5a1f";
+        ctx.fillText("DEFEAT", W / 2, H / 2 - 10);
+        ctx.font = "18px sans-serif";
+        ctx.fillText("The gate has fallen.", W / 2, H / 2 + 24);
+      }
+      ctx.textAlign = "left";
+    }
+  }
+
+  function updateUI() {
+    document.getElementById("money").textContent = G.money;
+    document.getElementById("lives").textContent = G.lives;
+    document.getElementById("wave").textContent = G.wave;
+    document.getElementById("kills").textContent = G.kills;
+
+    document.querySelectorAll("[data-tower]").forEach(function (b) {
+      b.classList.toggle("sel", b.dataset.tower === selectedType);
+    });
+    const startBtn = document.querySelector('[data-action="start-wave"]');
+    startBtn.disabled = G.status !== "playing" || G.waveActive || G.wave >= MAX_WAVES;
+
+    let text = message;
+    if (!text) {
+      if (G.status === "won") text = "All five waves defeated.";
+      else if (G.status === "lost") text = "Game over. Press Restart to try again.";
+      else if (G.waveActive) text = "Wave " + G.wave + " in progress.";
+      else if (G.wave >= MAX_WAVES) text = "All waves started.";
+      else text = "Select a tower, then click a free cell. Start the next wave when ready.";
+    }
+    document.getElementById("msg").textContent = text;
+  }
+
+  // ---------- Input ----------
+  function cellFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = canvas.width / rect.width;
+    const sy = canvas.height / rect.height;
+    const mx = (e.clientX - rect.left) * sx;
+    const my = (e.clientY - rect.top) * sy;
+    return { col: Math.floor(mx / CELL), row: Math.floor(my / CELL) };
+  }
+
+  canvas.addEventListener("click", function (e) {
+    const cell = cellFromEvent(e);
+    if (!selectedType) { message = "Select a tower type first."; return; }
+    const reason = buildReason(cell.col, cell.row, selectedType);
+    if (reason !== null) { message = reason; return; }
+    place(cell.col, cell.row, selectedType);
+    message = "";
+  });
+
+  canvas.addEventListener("mousemove", function (e) {
+    const cell = cellFromEvent(e);
+    hover = inBounds(cell.col, cell.row) ? cell : null;
+  });
+  canvas.addEventListener("mouseleave", function () { hover = null; });
+
+  document.querySelectorAll("[data-tower]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const type = b.dataset.tower;
+      selectedType = selectedType === type ? null : type;
+      message = "";
+    });
+  });
+
+  document.querySelectorAll("[data-action]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const action = b.dataset.action;
+      if (action === "start-wave") {
+        if (!startWave()) {
+          if (G.status !== "playing") message = "Game over.";
+          else if (G.waveActive) message = "A wave is already running.";
+          else message = "All waves have been started.";
+        } else {
+          message = "";
+        }
+      } else if (action === "restart") {
+        resetGame();
+      }
+    });
+  });
+
+  function resetGame() {
+    newGame();
+    message = "";
+  }
+
+  // ---------- Test interface ----------
+  window.td = {
+    state: function () {
+      return {
+        status: G.status,
+        money: G.money,
+        lives: G.lives,
+        wave: G.wave,
+        waveActive: G.waveActive,
+        kills: G.kills,
+        towers: G.towers.map(function (t) {
+          return { col: t.col, row: t.row, type: t.type };
+        }),
+        enemies: G.enemies.map(function (e) {
+          const p = posAt(e.d);
+          return { id: e.id, type: e.type, x: p.x, y: p.y, hp: e.hp };
+        })
+      };
+    },
+    step: function (n) {
+      for (let i = 0; i < n; i++) step1();
+    },
+    place: function (col, row, type) {
+      return place(col, row, type);
+    },
+    startWave: function () {
+      return startWave();
+    },
+    reset: function () {
+      resetGame();
+    }
+  };
+
+  // ---------- Real-time loop ----------
+  let last = performance.now();
+  let acc = 0;
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.25) dt = 0.25;
+    acc += dt;
+    while (acc >= STEP) {
+      step1();
+      acc -= STEP;
+    }
+    draw();
+    updateUI();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

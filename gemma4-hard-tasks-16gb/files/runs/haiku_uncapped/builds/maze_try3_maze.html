@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Maze Stalkers</title>
+<style>
+  html, body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; padding: 12px; gap: 8px; }
+  canvas { display: block; background: #000; }
+  #msgBox { height: 36px; }
+  #msg { font-size: 28px; font-weight: bold; line-height: 36px; text-align: center; }
+  #help { font-size: 13px; color: #aaa; }
+</style>
+</head>
+<body>
+<canvas id="view" width="640" height="360" style="width:640px;height:360px"></canvas>
+<div id="msgBox"><div id="msg" hidden></div></div>
+<canvas id="map" width="315" height="225" style="width:315px;height:225px"></canvas>
+<div id="help">Arrows / WASD: move and turn &middot; R: restart</div>
+<script>
+(function () {
+  const COLS = 21, ROWS = 15;
+  const STEP = 1 / 60;
+  const PLAYER_R = 0.25;
+  const PLAYER_SPEED = 3.0;
+  const TURN_SPEED = 2.2;
+  const STALKER_SPEED = 1.2;
+  const STALKER_WAKE_FRAMES = 1200; // 20.0 s
+  const CATCH_DIST = 0.5;
+  const FOV = 66 * Math.PI / 180;
+  const TAN_HALF = Math.tan(FOV / 2);
+
+  const CEIL_COL = '#2b3445';
+  const FLOOR_COL = '#5a5a4a';
+  const WALL_COL = '#b5542d';
+  const STALK_COL = '#c040ff';
+  const MAP_WALL = '#3a3a3a';
+  const MAP_FLOOR = '#d9d2c0';
+  const MAP_PLAYER = '#1e90ff';
+  const MAP_STALK = '#ff3030';
+
+  const MAP_ROWS = [
+    "#####################",
+    "#.........#.....#...#",
+    "#.......#.###.#.#.#.#",
+    "#.......#...#.#...#.#",
+    "#...S...###.#.#####.#",
+    "#.......#.#.#.#...#.#",
+    "#.......#.#.###.#.#.#",
+    "#.......#.#.....#...#",
+    "#########.#########.#",
+    "#.............#.....#",
+    "#.#####.#######.#####",
+    "#...#.#.........#G..#",
+    "###.#.#############.#",
+    "#...................#",
+    "#####################"
+  ];
+
+  const walk = MAP_ROWS.map(row => [...row].map(ch => ch !== '#'));
+  let goal = { c: -1, r: -1 };
+  MAP_ROWS.forEach((row, r) => { const c = row.indexOf('G'); if (c >= 0) goal = { c, r }; });
+
+  const START_STALKERS = [[1, 7], [7, 7], [1, 1]];
+  const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+  const viewC = document.getElementById('view');
+  const vctx = viewC.getContext('2d');
+  const mapC = document.getElementById('map');
+  const mctx = mapC.getContext('2d');
+  const msgEl = document.getElementById('msg');
+
+  let player, stalkers, frames, won, caught;
+  const keys = { left: false, right: false, fwd: false, back: false };
+
+  function isWallCell(c, r) {
+    if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return true;
+    return !walk[r][c];
+  }
+
+  function collides(x, y) {
+    const x0 = Math.floor(x - PLAYER_R), x1 = Math.floor(x + PLAYER_R);
+    const y0 = Math.floor(y - PLAYER_R), y1 = Math.floor(y + PLAYER_R);
+    for (let r = y0; r <= y1; r++) {
+      for (let c = x0; c <= x1; c++) {
+        if (!isWallCell(c, r)) continue;
+        const nx = Math.min(Math.max(x, c), c + 1);
+        const ny = Math.min(Math.max(y, r), r + 1);
+        const dx = x - nx, dy = y - ny;
+        if (dx * dx + dy * dy < PLAYER_R * PLAYER_R) return true;
+      }
+    }
+    return false;
+  }
+
+  function bfs(sc, sr) {
+    const dist = new Int32Array(COLS * ROWS).fill(-1);
+    if (isWallCell(sc, sr)) return dist;
+    const queue = [sr * COLS + sc];
+    dist[sr * COLS + sc] = 0;
+    let head = 0;
+    while (head < queue.length) {
+      const idx = queue[head++];
+      const c = idx % COLS, r = (idx - c) / COLS;
+      for (const [dc, dr] of DIRS) {
+        const nc = c + dc, nr = r + dr;
+        if (isWallCell(nc, nr)) continue;
+        const ni = nr * COLS + nc;
+        if (dist[ni] !== -1) continue;
+        dist[ni] = dist[idx] + 1;
+        queue.push(ni);
+      }
+    }
+    return dist;
+  }
+
+  // First step of a shortest path from cell (c,r) towards the player's cell, or null.
+  function nextStep(c, r) {
+    const pc = Math.floor(player.x), pr = Math.floor(player.y);
+    if (c === pc && r === pr) return null;
+    const dist = bfs(pc, pr);
+    const d = dist[r * COLS + c];
+    if (d <= 0) return null;
+    for (const [dc, dr] of DIRS) {
+      const nc = c + dc, nr = r + dr;
+      if (isWallCell(nc, nr)) continue;
+      if (dist[nr * COLS + nc] === d - 1) return [nc, nr];
+    }
+    return null;
+  }
+
+  function moveStalker(s) {
+    const move = STALKER_SPEED * STEP;
+    if (s.tc === null) {
+      const cx = s.cc + 0.5, cy = s.cr + 0.5;
+      if (Math.abs(s.x - cx) > 1e-9 || Math.abs(s.y - cy) > 1e-9) {
+        // Not yet on a centre: head to the centre of the current cell first.
+        s.tc = s.cc; s.tr = s.cr;
+      } else {
+        const nx = nextStep(s.cc, s.cr);
+        if (!nx) return;
+        s.tc = nx[0]; s.tr = nx[1];
+      }
+    }
+    const tx = s.tc + 0.5, ty = s.tr + 0.5;
+    const dx = tx - s.x, dy = ty - s.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= move) {
+      s.x = tx; s.y = ty;
+      s.cc = s.tc; s.cr = s.tr;
+      s.tc = null; s.tr = null;
+    } else {
+      s.x += dx / d * move;
+      s.y += dy / d * move;
+    }
+  }
+
+  function updateMsg() {
+    if (caught) { msgEl.textContent = 'Caught!'; msgEl.hidden = false; }
+    else if (won) { msgEl.textContent = 'You escaped!'; msgEl.hidden = false; }
+    else { msgEl.textContent = ''; msgEl.hidden = true; }
+  }
+
+  function checkEnd() {
+    if (!won && !caught) {
+      if (Math.floor(player.x) === goal.c && Math.floor(player.y) === goal.r) {
+        won = true;
+      } else {
+        for (const s of stalkers) {
+          if (Math.hypot(s.x - player.x, s.y - player.y) < CATCH_DIST) { caught = true; break; }
+        }
+      }
+    }
+    updateMsg();
+  }
+
+  function simStep() {
+    frames++;
+    if (!won && !caught) {
+      const turn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      player.angle += turn * TURN_SPEED * STEP;
+      const v = (keys.fwd ? 1 : 0) - (keys.back ? 1 : 0);
+      if (v !== 0) {
+        const d = v * PLAYER_SPEED * STEP;
+        const mx = Math.cos(player.angle) * d;
+        const my = Math.sin(player.angle) * d;
+        if (!collides(player.x + mx, player.y)) player.x += mx;
+        if (!collides(player.x, player.y + my)) player.y += my;
+      }
+      if (frames >= STALKER_WAKE_FRAMES) {
+        for (const s of stalkers) moveStalker(s);
+      }
+    }
+    checkEnd();
+  }
+
+  function drawView() {
+    const W = viewC.width, H = viewC.height, half = H / 2;
+    vctx.fillStyle = CEIL_COL;
+    vctx.fillRect(0, 0, W, half);
+    vctx.fillStyle = FLOOR_COL;
+    vctx.fillRect(0, half, W, H - half);
+
+    const px = player.x, py = player.y;
+    const fx = Math.cos(player.angle), fy = Math.sin(player.angle);
+    const rx = -fy, ry = fx;
+    const zbuf = new Float64Array(W);
+
+    vctx.fillStyle = WALL_COL;
+    for (let i = 0; i < W; i++) {
+      const cx = 2 * (i + 0.5) / W - 1;
+      const rdx = fx + rx * cx * TAN_HALF;
+      const rdy = fy + ry * cx * TAN_HALF;
+      let mx = Math.floor(px), my = Math.floor(py);
+      const ddx = rdx === 0 ? 1e30 : Math.abs(1 / rdx);
+      const ddy = rdy === 0 ? 1e30 : Math.abs(1 / rdy);
+      let stepX, stepY, sdx, sdy;
+      if (rdx < 0) { stepX = -1; sdx = (px - mx) * ddx; }
+      else { stepX = 1; sdx = (mx + 1 - px) * ddx; }
+      if (rdy < 0) { stepY = -1; sdy = (py - my) * ddy; }
+      else { stepY = 1; sdy = (my + 1 - py) * ddy; }
+
+      let side = 0, guard = 0;
+      while (true) {
+        if (sdx < sdy) { sdx += ddx; mx += stepX; side = 0; }
+        else { sdy += ddy; my += stepY; side = 1; }
+        if (isWallCell(mx, my)) break;
+        if (++guard > 1000) break;
+      }
+      const perp = side === 0 ? sdx - ddx : sdy - ddy;
+      zbuf[i] = perp;
+      const lh = H / perp;
+      const top = Math.floor((H - lh) / 2);
+      const bot = Math.ceil((H + lh) / 2);
+      vctx.fillRect(i, top, 1, bot - top);
+    }
+
+    // Stalker billboards, far to near so nearer ones overwrite farther ones.
+    const list = [];
+    for (const s of stalkers) {
+      const dx = s.x - px, dy = s.y - py;
+      const depth = dx * fx + dy * fy;
+      const lat = dx * rx + dy * ry;
+      if (depth > 0.05) list.push({ depth, lat });
+    }
+    list.sort((a, b) => b.depth - a.depth);
+
+    vctx.fillStyle = STALK_COL;
+    for (const { depth, lat } of list) {
+      const sc = W / 2 * (1 + lat / (depth * TAN_HALF));
+      const sw = W / (4 * TAN_HALF * depth);          // 0.5 cells wide
+      const sh = 0.8 * H / depth;                     // 0.8 of wall height here
+      const top = Math.floor((H - sh) / 2);
+      const bot = Math.ceil((H + sh) / 2);
+      const x0 = Math.max(0, Math.floor(sc - sw / 2));
+      const x1 = Math.min(W, Math.ceil(sc + sw / 2));
+      for (let col = x0; col < x1; col++) {
+        if (depth < zbuf[col]) vctx.fillRect(col, top, 1, bot - top);
+      }
+    }
+  }
+
+  function drawMap() {
+    const W = mapC.width, H = mapC.height;
+    const cw = W / COLS, ch = H / ROWS;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        mctx.fillStyle = walk[r][c] ? MAP_FLOOR : MAP_WALL;
+        mctx.fillRect(c * cw, r * ch, cw, ch);
+      }
+    }
+    mctx.fillStyle = MAP_STALK;
+    for (const s of stalkers) {
+      mctx.beginPath();
+      mctx.arc(s.x * cw, s.y * ch, 5, 0, Math.PI * 2);
+      mctx.fill();
+    }
+    mctx.fillStyle = MAP_PLAYER;
+    mctx.beginPath();
+    mctx.arc(player.x * cw, player.y * ch, 5, 0, Math.PI * 2);
+    mctx.fill();
+  }
+
+  function draw() {
+    drawView();
+    drawMap();
+    updateMsg();
+  }
+
+  function reset() {
+    player = { x: 4.5, y: 4.5, angle: 0 };
+    stalkers = START_STALKERS.map(([c, r]) => ({
+      x: c + 0.5, y: r + 0.5, cc: c, cr: r, tc: null, tr: null
+    }));
+    frames = 0;
+    won = false;
+    caught = false;
+    draw();
+  }
+
+  function actionFor(key) {
+    switch (key) {
+      case 'ArrowUp': case 'w': case 'W': return 'fwd';
+      case 'ArrowDown': case 's': case 'S': return 'back';
+      case 'ArrowLeft': case 'a': case 'A': return 'left';
+      case 'ArrowRight': case 'd': case 'D': return 'right';
+      default: return null;
+    }
+  }
+
+  window.addEventListener('keydown', e => {
+    const action = actionFor(e.key);
+    if (action) {
+      e.preventDefault();
+      keys[action] = true;
+    } else if ((e.key === 'r' || e.key === 'R') && !e.repeat) {
+      reset();
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    const action = actionFor(e.key);
+    if (action) keys[action] = false;
+  });
+
+  window.addEventListener('blur', () => {
+    keys.left = keys.right = keys.fwd = keys.back = false;
+  });
+
+  window.maze = {
+    state() {
+      return {
+        x: player.x,
+        y: player.y,
+        angle: player.angle,
+        won: won,
+        caught: caught,
+        t: frames / 60,
+        stalkers: stalkers.map(s => ({ x: s.x, y: s.y }))
+      };
+    },
+    step(n) {
+      for (let i = 0; i < n; i++) simStep();
+      draw();
+    },
+    setPlayer(x, y, angle) {
+      player.x = x;
+      player.y = y;
+      if (angle !== undefined) player.angle = angle;
+      checkEnd();
+      draw();
+    },
+    setStalkers(arr) {
+      stalkers.forEach((s, i) => {
+        const x = arr[i][0], y = arr[i][1];
+        s.x = x; s.y = y;
+        s.cc = Math.floor(x); s.cr = Math.floor(y);
+        s.tc = null; s.tr = null;
+      });
+      checkEnd();
+      draw();
+    }
+  };
+
+  reset();
+
+  let last = performance.now();
+  let acc = 0;
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.25) dt = 0.25;
+    if (dt < 0) dt = 0;
+    acc += dt;
+    let stepped = false;
+    while (acc >= STEP) {
+      simStep();
+      acc -= STEP;
+      stepped = true;
+    }
+    if (stepped) draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

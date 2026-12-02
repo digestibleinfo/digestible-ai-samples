@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Ember Gate</title>
+<style>
+  body { margin: 0; background: #1b1620; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
+  canvas { margin-top: 8px; border: 2px solid #55485f; }
+  #bar { margin: 8px; display: flex; gap: 10px; align-items: center; }
+  button { font-size: 15px; padding: 6px 12px; cursor: pointer; }
+  button.on { outline: 3px solid #ffd34d; }
+</style></head>
+<body>
+<div id="bar">
+  <span id="hud"></span>
+  <button data-tower="pulse">Pulse (50)</button>
+  <button data-tower="frost" id="bfrost">Frost (70)</button>
+  <button data-action="start-wave">Start wave</button>
+</div>
+<canvas id="c" width="768" height="480"></canvas>
+<script>
+const MUT = {"earlyBrutes": true};
+const F = {"frost": true, "brute": true, "sell": false};
+(function () {
+  const COLS = 16, ROWS = 10, CS = 48, DT = 1 / 60;
+  const WP = [[0, 2], [7, 2], [7, 7], [12, 7], [12, 3], [15, 3]];
+  const cv = document.getElementById('c'), g = cv.getContext('2d');
+  const pathCells = new Set();
+  for (let i = 0; i + 1 < WP.length; i++) {
+    const [a, b] = [WP[i], WP[i + 1]];
+    for (let x = Math.min(a[0], b[0]); x <= Math.max(a[0], b[0]); x++) for (let y = Math.min(a[1], b[1]); y <= Math.max(a[1], b[1]); y++) pathCells.add(x + ',' + y);
+  }
+  const pts = WP.map(p => [p[0] + .5, p[1] + .5]); const seg = []; let L = 0;
+  for (let i = 0; i + 1 < pts.length; i++) { const l = Math.abs(pts[i + 1][0] - pts[i][0]) + Math.abs(pts[i + 1][1] - pts[i][1]); seg.push(l); L += l; }
+  const posAt = d => { let i = 0; while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; } const t = Math.min(1, d / seg[i]); return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]; };
+  const TOWER = { pulse: { cost: MUT.pulseCost || 50, range: MUT.shortRange ? 1.0 : 2.5, dmg: MUT.pulseDmg || 5, cd: MUT.fastCd ? 1 / 60 : 0.5, slow: false },
+                  frost: { cost: 70, range: 2.0, dmg: MUT.frostDmg || 1, cd: 0.5, slow: !MUT.noSlow } };
+  const ENEMY = { crawler: { hp: 20, speed: 1.5, reward: MUT.crawlerReward || 10 }, brute: { hp: MUT.bruteHp || 60, speed: 0.8, reward: 25 } };
+  const U = MUT.intTimers ? 1 : DT, sec = x => MUT.intTimers ? Math.round(x * 60) : x;
+  let S, nextId, selected = 'pulse';
+  function reset() { S = { status: 'playing', money: 100, lives: 10, wave: 0, waveActive: false, kills: 0, towers: [], enemies: [], queue: [], spawnT: 0 }; nextId = 1; }
+  reset();
+  function place(col, row, type) {
+    if (S.status !== 'playing') return false;
+    type = type || 'pulse';
+    if (!TOWER[type] || (type === 'frost' && !F.frost)) return false;
+    if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= COLS || row >= ROWS) return false;
+    if (pathCells.has(col + ',' + row) && !MUT.placeOnPath) return false;
+    if (S.towers.some(t => t.col === col && t.row === row)) return false;
+    if (S.money < TOWER[type].cost) return false;
+    S.money -= TOWER[type].cost; S.towers.push({ col, row, type, cd: 0 }); return true;
+  }
+  function sell(col, row) {
+    if (!F.sell) return false;
+    const i = S.towers.findIndex(t => t.col === col && t.row === row); if (i < 0) return false;
+    const t = S.towers[i];
+    S.money += MUT.noRefund ? 0 : Math.floor(TOWER[t.type].cost * 0.6);
+    if (!MUT.sellKeepsCell) S.towers.splice(i, 1); else { t.type = 'pulse'; t.cd = 1e9; }
+    return true;
+  }
+  function spawn(type) { S.enemies.push({ id: nextId++, type, hp: ENEMY[type].hp, dist: 0, slowT: 0 }); }
+  function startWave() {
+    if (S.status !== 'playing' || S.waveActive || S.wave >= 5) return false;
+    S.wave++; S.waveActive = true; S.queue = [];
+    for (let i = 0; i < 4 + 2 * S.wave; i++) S.queue.push('crawler');
+    if (F.brute && (S.wave >= 3 || MUT.earlyBrutes)) { S.queue.push('brute'); S.queue.push('brute'); }
+    spawn(S.queue.shift()); S.spawnT = sec(MUT.fastSpawn ? 0.6 : 1.2); return true;
+  }
+  function doSpawn() {
+    if (S.waveActive && S.queue.length) { S.spawnT -= U; if (S.spawnT <= 1e-9) { spawn(S.queue.shift()); S.spawnT += sec(MUT.fastSpawn ? 0.6 : 1.2); } }
+  }
+  function removeDead() {
+    for (let i = S.enemies.length - 1; i >= 0; i--) { const e = S.enemies[i]; if (e.dead) { S.money += ENEMY[e.type].reward; S.kills++; S.enemies.splice(i, 1); } }
+  }
+  function tick() {
+    if (S.status !== 'playing') return;
+    if (MUT.deadNext) removeDead();
+    if (!MUT.moveThenSpawn) doSpawn();
+    for (const e of S.enemies) {
+      e.slowT = Math.max(0, e.slowT - U);
+      const sp = ENEMY[e.type].speed * (e.slowT > 0 ? 0.5 : 1);
+      e.dist += sp * DT;
+    }
+    if (MUT.moveThenSpawn) doSpawn();
+    for (const t of S.towers) {
+      if (!MUT.cdAfter) { t.cd -= U; if (t.cd > 1e-9) continue; }
+      else if (t.cd > 1e-9) { t.cd -= U; continue; }
+      const T = TOWER[t.type]; let best = null, bd = 1e9;
+      for (const e of S.enemies) {
+        if (e.dead) continue;
+        const [x, y] = posAt(e.dist), d = Math.hypot(x - (t.col + .5), y - (t.row + .5)); if (d > T.range) continue;
+        if (MUT.nearest ? d < bd : (!best || e.dist > best.dist)) { best = e; bd = d; }
+      }
+      if (best) {
+        best.hp -= T.dmg; t.cd = sec(T.cd);
+        if (T.slow) best.slowT = sec(MUT.slowForever ? 1e9 : 2.0);
+        if (best.hp <= 0) {
+          if (MUT.deadNext) best.dead = true;
+          else { S.money += ENEMY[best.type].reward; S.kills++; S.enemies.splice(S.enemies.indexOf(best), 1); }
+        }
+      } else if (MUT.cdAfter) t.cd = 0;
+    }
+    for (let i = S.enemies.length - 1; i >= 0; i--) if (S.enemies[i].dist >= L) { S.enemies.splice(i, 1); S.lives--; }
+    if (S.lives <= 0) { S.lives = 0; if (!MUT.noLost) S.status = 'lost'; }
+    if (S.waveActive && !S.queue.length && !S.enemies.length) { S.waveActive = false; if (S.wave >= 5 && S.status === 'playing') S.status = 'won'; }
+  }
+  function draw() {
+    g.fillStyle = '#2d3b2a'; g.fillRect(0, 0, 768, 480);
+    g.fillStyle = '#7a6a4f'; pathCells.forEach(k => { const [c, r] = k.split(',').map(Number); g.fillRect(c * CS, r * CS, CS, CS); });
+    for (const t of S.towers) { g.fillStyle = t.type === 'frost' ? '#6cc7ff' : '#ff9a4d'; g.beginPath(); g.arc(t.col * CS + 24, t.row * CS + 24, 16, 0, 7); g.fill(); }
+    for (const e of S.enemies) { const [x, y] = posAt(e.dist); g.fillStyle = e.type === 'brute' ? '#b02a2a' : '#c86bff'; g.beginPath(); g.arc(x * CS, y * CS, e.type === 'brute' ? 15 : 10, 0, 7); g.fill(); }
+    document.getElementById('hud').textContent = `Money ${S.money}  Lives ${S.lives}  Wave ${S.wave}/5  ${S.status === 'won' ? 'YOU WIN' : S.status === 'lost' ? 'GAME OVER' : ''}`;
+  }
+  let last = 0, acc = 0;
+  function frame(t) { if (!last) last = t; acc += Math.min(0.25, (t - last) / 1000); last = t; while (acc >= DT) { tick(); acc -= DT; } draw(); if (!MUT.interval) requestAnimationFrame(frame); }
+  const bt = [...document.querySelectorAll('[data-tower]')];
+  if (MUT.noUi) bt.forEach(b => b.remove());
+  if (!F.frost) document.getElementById('bfrost') && document.getElementById('bfrost').remove();
+  document.querySelectorAll('[data-tower]').forEach(b => b.onclick = () => { selected = b.dataset.tower; document.querySelectorAll('[data-tower]').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelector('[data-action="start-wave"]').onclick = () => startWave();
+  const cell = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left - 2) / CS), Math.floor((e.clientY - r.top - 2) / CS)]; };
+  cv.addEventListener('click', e => { const [c, r] = cell(e); place(c, r, selected); });
+  if (F.sell) cv.addEventListener('contextmenu', e => { e.preventDefault(); const [c, r] = cell(e); sell(c, r); });
+  window.td = {
+    state: () => ({ status: S.status, money: S.money, lives: S.lives, wave: S.wave, waveActive: S.waveActive, kills: S.kills,
+      towers: S.towers.map(t => ({ col: t.col, row: t.row, type: t.type })),
+      enemies: S.enemies.filter(e => !e.dead).map(e => { const [x, y] = posAt(Math.min(e.dist, L)); return { id: e.id, type: e.type, x, y, hp: e.hp }; }) }),
+    step: n => { for (let i = 0; i < n; i++) tick(); },
+    place, startWave, reset
+  };
+  if (F.sell) window.td.sell = sell;
+  if (MUT.interval) setInterval(() => frame(performance.now()), 16); else requestAnimationFrame(frame);
+  if (MUT.layout) { document.body.insertAdjacentHTML('afterbegin', '<div style="height:1400px"></div>'); cv.style.margin = '50px auto'; cv.style.display = 'block'; }
+})();
+</script></body></html>
+

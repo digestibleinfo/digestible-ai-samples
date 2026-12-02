@@ -1,0 +1,120 @@
+{
+ "build": "bugfix_try3",
+ "model": "haiku-5-5-claude-code",
+ "failed": false,
+ "steps": [
+  {
+   "step": "bugfix",
+   "results": [
+    {
+     "name": "opens: canvas, no page error",
+     "ok": true,
+     "detail": "canvas present, page errors 0",
+     "seconds": 0.5
+    },
+    {
+     "name": "window.game interface unchanged",
+     "ok": true,
+     "detail": "state keys ok",
+     "seconds": 0.0
+    },
+    {
+     "name": "straight speed 180 px/s kept",
+     "ok": true,
+     "detail": "speed 180.0 px/s (expect 180)",
+     "seconds": 0.0
+    },
+    {
+     "name": "diagonal speed equals straight",
+     "ok": true,
+     "detail": "diagonal speed 180.0 px/s (expect 180, same as straight)",
+     "seconds": 0.0
+    },
+    {
+     "name": "orb gives +10 and a new orb",
+     "ok": true,
+     "detail": "score +10, orbs left 1 (expect +10 and a new orb)",
+     "seconds": 0.0
+    },
+    {
+     "name": "BUG2 two orbs at once both collected on that frame",
+     "ok": true,
+     "detail": "two orbs touching at once: score +20 on that frame (expect +20)",
+     "seconds": 0.0
+    },
+    {
+     "name": "first wisp hit costs a life",
+     "ok": true,
+     "detail": "lives 2 after first hit (expect 2)",
+     "seconds": 0.0
+    },
+    {
+     "name": "1.5 s protection after a hit",
+     "ok": true,
+     "detail": "lives 2 half a second later with the wisp still on the player (expect 2: protected)",
+     "seconds": 0.0
+    },
+    {
+     "name": "second hit counts after protection",
+     "ok": true,
+     "detail": "lives 1 after the protection ended (expect 1)",
+     "seconds": 0.0
+    },
+    {
+     "name": "game over then R restarts",
+     "ok": true,
+     "detail": "after R: mode play, lives 3, score 0",
+     "seconds": 0.0
+    },
+    {
+     "name": "R after a long game gives a clean new game",
+     "ok": true,
+     "detail": "after R following a 31 s game: score 0, lives 3, t 0.00, wave 1, orbs 2, wisps 2 (expect 0, 3, 0, 1, 2, 2)",
+     "seconds": 0.0
+    },
+    {
+     "name": "BUG1 new game after a long game has the original wisp speed",
+     "ok": true,
+     "detail": "wisp speeds in the new game after a 31 s game: [70.0, 70.0] (expect 70, the same as the first game)",
+     "seconds": 0.0
+    },
+    {
+     "name": "BUG3 wisp keeps its course at 30 s",
+     "ok": true,
+     "detail": "course after the 30 s mark 0.464 rad (expect 0.464, unchanged)",
+     "seconds": 0.0
+    },
+    {
+     "name": "wave 2 wisp speed 95 at 30 s",
+     "ok": true,
+     "detail": "speed after the 30 s mark 95.0 px/s (expect 95)",
+     "seconds": 0.0
+    },
+    {
+     "name": "wisps alive, moving at 31 s",
+     "ok": true,
+     "detail": "5 wisps at 31 s, finite True, 5 moved >20 px in the next second, wave 2",
+     "seconds": 0.0
+    },
+    {
+     "name": "runs in real time (no step calls)",
+     "ok": true,
+     "detail": "game time advanced 2.00 s in 2 s of real time",
+     "seconds": 2.0
+    },
+    {
+     "name": "no page errors during all checks",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 17,
+    "total": 17,
+    "failed": []
+   }
+  }
+ ],
+ "checked": "2026-12-01 22:04:34"
+}

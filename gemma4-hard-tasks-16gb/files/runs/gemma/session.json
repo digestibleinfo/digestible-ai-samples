@@ -1,0 +1,14 @@
+{
+ "engine": "basalt v0.6.0",
+ "model": "Gemma-4-26B-A4B-it-NVFP4-F8",
+ "context": 49152,
+ "load_s": 52.2,
+ "run_local_exit": 0,
+ "gpu_baseline_mib": 1369.0,
+ "gpu_peak_mib": 15777.0,
+ "vram_peak_gb_over_baseline": 14.07,
+ "ram_peak_gb_over_baseline": 7.7,
+ "gpu_power_max_w": 128.35,
+ "gpu_power_mean_w_run": 111.1,
+ "wall_s": 744.7
+}

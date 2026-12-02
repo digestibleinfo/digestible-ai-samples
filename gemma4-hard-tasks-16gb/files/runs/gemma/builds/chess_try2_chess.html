@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess</title>
+    <style>
+        body { display: flex; flex-direction: column; align-items: center; font-family: sans-serif; background: #2c3e50; color: white; }
+        #game-container { margin-top: 20px; position: relative; }
+        #board { display: grid; grid-template-columns: repeat(8, 60px); grid-template-rows: repeat(8, 60px); border: 5px solid #34495e; user-select: none; }
+        .square { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 45px; cursor: pointer; }
+        .white { background-color: #ecf0f1; }
+        .black { background-color: #95a5a6; }
+        .selected { background-color: #f1c40f !important; }
+        .highlight { background-color: #2ecc71 !important; opacity: 0.8; }
+        #status { margin-top: 20px; font-size: 24px; font-weight: bold; height: 30px; }
+        #promo-container { position: absolute; display: none; flex-direction: column; background: rgba(0,0,0,0.8); padding: 10px; border-radius: 5px; z-index: 10; }
+        #promo-container button { margin: 5px; padding: 10px; font-size: 20px; cursor: pointer; width: 50px; }
+        .controls { margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="status"></div>
+    <div id="game-container">
+        <div id="board"></div>
+        <div id="promo-container">
+            <button data-promo="q">Q</button>
+            <button data-promo="r">R</button>
+            <button data-promo="b">B</button>
+            <button data-promo="n">N</button>
+        </div>
+    </div>
+
+    <script>
+        const PIECES = {
+            'wP': '♙', 'wR': '♖', 'wN': '♘', 'wB': '♗', 'wQ': '♕', 'wK': '♔',
+            'bP': '♟', 'bR': '♜', 'bN': '♞', 'bB': '♝', 'bQ': '♛', 'bK': '♚'
+        };
+
+        class ChessEngine {
+            constructor() {
+                this.board = []; // 8x8 array of strings (e.g., 'wP')
+                this.turn = 'w';
+                this.castling = { wK: true, wQ: true, bK: true, bQ: true };
+                this.enPassant = null;
+                this.halfmove = 0;
+                this.history = [];
+            }
+
+            parseFEN(fen) {
+                const parts = fen.split(' ');
+                this.board = Array(8).fill(null).map(() => Array(8).fill(null));
+                const rows = parts[0].split('/');
+                for (let r = 0; r < 8; r++) {
+                    let c = 0;
+                    for (let char of rows[r]) {
+                        if (isNaN(char)) {
+                            this.board[r][c] = char;
+                            c++;
+                        } else {
+                            const num = parseInt(char);
+                            c += num;
+                        }
+                    }
+                }
+                this.turn = parts[1];
+                this.castling = {};
+                if (parts[2] !== '-') {
+                    if (parts[2].includes('K')) this.castling.wK = true;
+                    if (parts[2].includes('Q')) this.castling.wQ = true;
+                    if (parts[2].includes('k')) this.castling.bK = true;
+                    if (parts[2].includes('q')) this.castling.bQ = true;
+                } else {
+                    this.castling = { wK: false, wQ: false, bK: false, bQ: false };
+                }
+                this.enPassant = parts[3] === '-' ? null : parts[3];
+                this.halfmove = parseInt(parts[4] || 0);
+            }
+
+            fen() {
+                let res = "";
+                for (let r = 0; r < 8; r++) {
+                    let empty = 0;
+                    for (let c = 0; c < 8; c++) {
+                        if (!this.board[r][c]) empty++;
+                        else {
+                            if (empty > 0) { res += empty; empty = 0; }
+                            res += this.board[r][c];
+                        }
+                    }
+                    if (empty > 0) res += empty;
+                    if (r < 7) res += "/";
+                }
+                let cast = "";
+                if (this.castling.wK) cast += "K";
+                if (this.castling.wQ) cast += "Q";
+                if (this.castling.bK) cast += "k";
+                if (this.castling.bQ) cast += "q";
+                res += " " + this.turn + " " + (cast || "-");
+                res += " " + (this.enPassant || "-");
+                res += " " + this.halfmove;
+                return res;
+            }
+
+            getLegalMoves(state = this) {
+                const moves = [];
+                for (let r = 0; r < 8; r++) {
+                    for (let c = 0; c < 8; c++) {
+                        const piece = state.board[r][c];
+                        if (piece && piece[0] === state.turn) {
+                            const pieceMoves = this.generatePseudoMoves(r, c, state);
+                            for (let m of pieceMoves) {
+                                if (this.isLegal(r, c, m.toR, m.toC, state, m.promo)) {
+                                    moves.push(m.uci);
+                                }
+                            }
+                        }
+                    }
+                }
+                return moves;
+            }
+
+            generatePseudoMoves(r, c, state) {
+                const moves = [];
+                const piece = state.board[r][c];
+                const type = piece[1];
+                const color = piece[0];
+                const dir = color === 'w' ? -1 : 1;
+
+                const addMove = (tr, tc, promo = null) => {
+                    const uci = this.indexToUci(r, c, tr, tc, promo);
+                    moves.push({ toR: tr, toC: tc, uci, promo });
+                };
+
+                if (type === 'P') {
+                    // Forward
+                    if (state.board[r + dir] && !state.board[r + dir][c]) {
+                        addMove(r + dir, c);
+                        const startRank = color === 'w' ? 6 : 1;
+                        if (r === startRank && !state.board[r + 2 * dir][c]) {
+                            addMove(r + 2 * dir, c);
+                        }
+                    }
+                    // Capture
+                    for (let dc of [-1, 1]) {
+                        const nc = c + dc;
+                        if (nc >= 0 && nc < 8) {
+                            const target = state.board[r + dir] ? state.board[r + dir][nc] : null;
+                            if (target && target[0] !== color) addMove(r + dir, nc);
+                            // En passant
+                            if (state.enPassant) {
+                                const ep = this.uciToCoords(state.enPassant);
+                                if (ep.r === r + dir && ep.c === nc) addMove(r + dir, nc);
+                            }
+                        }
+                    }
+                } else if (type === 'N') {
+                    const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+                    for (let [dr, dc] of jumps) {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                            if (!state.board[nr][nc] || state.board[nr][nc][0] !== color) addMove(nr, nc);
+                        }
+                    }
+                } else if (type === 'B' || type === 'R' || type === 'Q') {
+                    const dirs = [];
+                    if (type !== 'R') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+                    if (type !== 'B') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+                    for (let [dr, dc] of dirs) {
+                        for (let i = 1; i < 8; i++) {
+                            const nr = r + dr * i, nc = c + dc * i;
+                            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+                            const target = state.board[nr][nc];
+                            if (!target) addMove(nr, nc);
+                            else {
+                                if (target[0] !== color) addMove(nr, nc);
+                                break;
+                            }
+                        }
+                    }
+                } else if (type === 'K') {
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            if (dr === 0 && dc === 0) continue;
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                                if (!state.board[nr][nc] || state.board[nr][nc][0] !== color) addMove(nr, nc);
+                            }
+                        }
+                    }
+                    // Castling
+                    if (color === 'w') {
+                        if (this.castling.wK && !state.board[7][5] && !state.board[7][6] && !this.isSquareAttacked(7, 5, 'b', state)) addMove(7, 6, 'K');
+                        if (this.castling.wQ && !state.board[7][1] && !state.board[7][2] && !state.board[7][3] && !this.isSquareAttacked(7, 3, 'b', state)) addMove(7, 2, 'Q');
+                    } else {
+                        if (this.castling.bK && !state.board[0][5] && !state.board[0][6] && !this.isSquareAttacked(0, 5, 'w', state)) addMove(0, 6, 'k');
+                        if (this.castling.bQ && !state.board[0][1] && !state.board[0][2] && !state.board[0][3] && !this.isSquareAttacked(0, 3, 'w', state)) addMove(0, 2, 'q');
+                    }
+                }
+                return moves;
+            }
+
+            isSquareAttacked(r, c, attackerColor, state) {
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = state.board[row][col];
+                        if (piece && piece[0] === attackerColor) {
+                            const type = piece[1];
+                            // Simplification for King/Pawn/Knight/etc
+                            // We need a slightly different pseudo-move generator that doesn't use King Castling rules to avoid infinite recursion
+                            const moves = this.getPseudoAttacks(row, col, state);
+                            if (moves.some(m => m.toR === r && m.toC === c)) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            getPseudoAttacks(r, c, state) {
+                const moves = [];
+                const piece = state.board[r][c];
+                const type = piece[1];
+                const color = piece[0];
+                const dir = color === 'w' ? -1 : 1;
+                const add = (tr, tc) => moves.push({ toR: tr, toC: tc });
+
+                if (type === 'P') {
+                    for (let dc of [-1, 1]) {
+                        const nc = c + dc;
+                        if (nc >= 0 && nc < 8) {
+                            // Pawn captures are special, but for "attacked" we just check the diagonal
+                            add(r + dir, nc); 
+                        }
+                    }
+                } else if (type === 'N') {
+                    const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+                    for (let [dr, dc] of jumps) {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) add(nr, nc);
+                    }
+                } else if (type === 'B' || type === 'R' || type === 'Q') {
+                    const dirs = [];
+                    if (type !== 'R') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+                    if (type !== 'B') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+                    for (let [dr, dc] of dirs) {
+                        for (let i = 1; i < 8; i++) {
+                            const nr = r + dr * i, nc = c + dc * i;
+                            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+                            add(nr, nc);
+                            if (state.board[nr][nc]) break;
+                        }
+                    }
+                } else if (type === 'K') {
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            if (dr === 0 && dc === 0) continue;
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) add(nr, nc);
+                        }
+                    }
+                }
+                return moves;
+            }
+
+            isLegal(r, c, tr, tc, state, promo) {
+                const piece = state.board[r][c];
+                // Check piece movement basics (redundant but safe)
+                const pseudo = this.generatePseudoMoves(r, c, state);
+                const validMove = pseudo.find(m => m.toR === tr && m.toC === tc && (promo ? m.promo === promo : true));
+                if (!validMove) return false;
+
+                // Simulate move
+                const backup = JSON.parse(JSON.stringify(state));
+                this.applyMove(r, c, tr, tc, state, promo);
+
+                // Check if king is in check
+                let kingPos = null;
+                const kingType = state.turn === 'w' ? 'wK' : 'bK';
+                for (let i = 0; i < 8; i++) {
+                    for (let j = 0; j < 8; j++) {
+                        if (state.board[i][j] === kingType) kingPos = { r: i, c: j };
+                    }
+                }
+                const inCheck = this.isSquareAttacked(kingPos.r, kingPos.c, state.turn === 'w' ? 'b' : 'w', state);
+                
+                // Restore
+                Object.assign(state, backup);
+                return !inCheck;
+            }
+
+            applyMove(r, c, tr, tc, state, promo) {
+                const piece = state.board[r][c];
+                const color = piece[0];
+                
+                // En Passant capture
+                if (piece[1] === 'P' && state.enPassant) {
+                    const ep = this.uciToCoords(state.enPassant);
+                    if (ep.r === tr && ep.c === tc) {
+                        state.board[r][tc] = null;
+                    }
+                }
+
+                // Castling move
+                if (piece[1] === 'K' && (promo === 'K' || promo === 'Q' || promo === 'k' || promo === 'q')) {
+                    if (promo === 'K' || promo === 'k') { // King side
+                        state.board[tr][tc-1] = state.board[tr][tc+1];
+                        state.board[tr][tc+1] = null;
+                    } else { // Queen side
+                        state.board[tr][tc+1] = state.board[tr][tc-2];
+                        state.board[tr][tc-2] = null;
+                    }
+                }
+
+                // Update EP square
+                state.enPassant = null;
+                if (piece[1] === 'P' && Math.abs(r - tr) === 2) {
+                    state.enPassant = this.indexToUci(r + (tr < r ? 1 : -1), c, null);
+                }
+
+                // Move piece
+                let newPiece = piece;
+                if (piece[1] === 'P' && (tr === 0 || tr === 7)) {
+                    newPiece = color + (promo || 'Q');
+                }
+                state.board[tr][tc] = newPiece;
+                state.board[r][c] = null;
+
+                // Update castling rights
+                if (piece === 'wK') { state.castling.wK = false; state.castling.wQ = false; }
+                if (piece === 'wR' && c === 0) state.castling.wQ = false;
+                if (piece === 'wR' && c === 7) state.castling.wK = false;
+                if (piece === 'bK') { state.castling.bK = false; state.castling.bQ = false; }
+                if (piece === 'bR' && c === 0) state.castling.bQ = false;
+                if (piece === 'bR' && c === 7) state.castling.bK = false;
+
+                // Halfmove clock
+                if (state.board[tr][tc] && state.board[tr][tc][1] === 'P') state.halfmove = 0;
+                else state.halfmove++;
+
+                state.turn = state.turn === 'w' ? 'b' : 'w';
+            }
+
+            indexToUci(r, c, tr, tc, promo) {
+                const files = 'abcdefgh';
+                const ranks = '87654321';
+                let uci = files[c] + ranks[r];
+                if (tr !== null) {
+                    uci += files[tc] + ranks[tr];
+                    if (promo) uci += promo.toLowerCase();
+                }
+                return uci;
+            }
+
+            uciToCoords(uci) {
+                const files = 'abcdefgh';
+                const ranks = '87654321';
+                return {
+                    r: ranks.indexOf(uci[1]),
+                    c: files.indexOf(uci[0])
+                };
+            }
+
+            // Support for perft: requires a copy of the board to not mutate
+            clone() {
+                const n = new ChessEngine();
+                n.board = this.board.map(row => [...row]);
+                n.turn = this.turn;
+                n.castling = { ...this.castling };
+                n.enPassant = this.enPassant;
+                n.halfmove = this.halfmove;
+                return n;
+            }
+        }
+
+        // Global interface
+        window.chess = {
+            engine: new ChessEngine(),
+            fen: function() { return this.engine.fen(); },
+            load: function(fen) {
+                this.engine.parseFEN(fen);
+                render();
+                if (this.engine.turn === 'b') setTimeout(computerMove, 500);
+                return true;
+            },
+            move: function(uci) {
+                const promo = uci.match(/[qrnb]$/);
+                const p = promo ? promo[0] : null;
+                const parts = uci.split(/(?=[qrnb])/); // This is tricky for e7e8q
+                // Let's parse manually
+                const start = uci.substring(0, 2);
+                const end = uci.substring(2, 4);
+                const promoChar = uci.substring(4);
+
+                const sr = 8 - parseInt(start[1]);
+                const sc = start.charCodeAt(0) - 97;
+                const tr = 8 - parseInt(end[1]);
+                const tc = end.charCodeAt(0) - 97;
+                
+                const promoType = promoChar ? promoChar.toUpperCase() : null;
+
+                if (this.engine.isLegal(sr, sc, tr, tc, this.engine, promoType)) {
+                    this.engine.applyMove(sr, sc, tr, tc, this.engine, promoType);
+                    render();
+                    if (this.engine.turn === 'b') setTimeout(computerMove, 500);
+                    return this.engine.turn === 'w';
+                }
+                return false;
+            },
+            moves: function() {
+                return this.engine.getLegalMoves();
+            },
+            status: function() {
+                const moves = this.engine.getLegalMoves();
+                const kingType = this.engine.turn === 'w' ? 'wK' : 'bK';
+                let kingPos = null;
+                for (let r = 0; r < 8; r++) {
+                    for (let c = 0; c < 8; c++) {
+                        if (this.engine.board[r][c] === kingType) kingPos = { r, c };
+                    }
+                }
+                const inCheck = this.engine.isSquareAttacked(kingPos.r, kingPos.c, this.engine.turn === 'w' ? 'b' : 'w', this.engine);
+
+                if (moves.length === 0) {
+                    return inCheck ? "checkmate" : "stalemate";
+                }
+                if (this.engine.halfmove >= 100) return "draw";
+                
+                // Draw by material
+                let pieceCount = 0;
+                let pieces = [];
+                for (let r = 0; r < 8; r++) {
+                    for (let c = 0; c < 8; c++) {
+                        if (this.engine.board[r][c]) {
+                            pieceCount++;
+                            pieces.push(this.engine.board[r][c]);
+                        }
+                    }
+                }
+                if (pieceCount <= 2) {
+                    // Check if it's just kings or kings + one minor piece
+                    const minorPieces = pieces.filter(p => p.endsWith('N') || p.endsWith('B'));
+                    if (pieceCount === 2 || minorPieces.length === 1) return "draw";
+                }
+
+                return "playing";
+            },
+            turn: function() { return this.engine.turn; }
+        };
+
+        // Perft implementation
+        window.perft = function(fen, depth) {
+            const engine = new ChessEngine();
+            engine.parseFEN(fen);
+            return countMoves(engine, depth);
+        };
+
+        function countMoves(state, depth) {
+            if (depth === 0) return 1;
+            const moves = state.getLegalMoves();
+            if (moves.length === 0) return 1;
+            let count = 0;
+            for (let uci of moves) {
+                const backup = state.clone();
+                // Parse uci for applyMove
+                const start = uci.substring(0, 2);
+                const end = uci.substring(2, 4);
+                const promo = uci.substring(4);
+                const sr = 8 - parseInt(start[1]);
+                const sc = start.charCodeAt(0) - 97;
+                const tr = 8 - parseInt(end[1]);
+                const tc = end.charCodeAt(0) - 97;
+                const pType = promo ? promo.toUpperCase() : null;
+                
+                backup.applyMove(sr, sc, tr, tc, backup, pType);
+                count += countMoves(backup, depth - 1);
+            }
+            return count;
+        }
+
+        // UI Logic
+        const boardEl = document.getElementById('board');
+        const statusEl = document.getElementById('status');
+        const promoEl = document.getElementById('promo-container');
+        let selectedSquare = null;
+        let pendingMove = null;
+
+        function render() {
+            boardEl.innerHTML = '';
+            const engine = window.chess.engine;
+            const status = window.chess.status();
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const square = document.createElement('div');
+                    const file = String.fromCharCode(97 + c);
+                    const rank = 8 - r;
+                    const name = file + rank;
+                    square.className = `square ${(r + c) % 2 === 0 ? 'white' : 'black'}`;
+                    square.dataset.square = name;
+                    
+                    const piece = engine.board[r][c];
+                    if (piece) square.textContent = PIECES[piece];
+
+                    if (selectedSquare === name) square.classList.add('selected');
+                    
+                    square.onclick = () => handleSquareClick(name);
+                    boardEl.appendChild(square);
+                }
+            }
+
+            if (status === "playing") {
+                statusEl.textContent = "";
+            } else {
+                statusEl.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+            }
+        }
+
+        function handleSquareClick(name) {
+            const engine = window.chess.engine;
+            if (window.chess.status() !== "playing") return;
+
+            if (selectedSquare === null) {
+                const piece = engine.board[getCoords(name).r][getCoords(name).c];
+                if (piece && piece[0] === engine.turn) {
+                    selectedSquare = name;
+                }
+            } else {
+                const from = getCoords(selectedSquare);
+                const to = getCoords(name);
+                
+                // Check if it's a pawn promotion target
+                const piece = engine.board[from.r][from.c];
+                if (piece[1] === 'P' && (to.r === 0 || to.r === 7)) {
+                    pendingMove = { from, to };
+                    showPromo(to.r, to.c, from.r, from.c);
+                    render();
+                    return;
+                }
+
+                const uci = selectedSquare + name;
+                if (window.chess.move(uci)) {
+                    selectedSquare = null;
+                    pendingMove = null;
+                    promoEl.style.display = 'none';
+                } else {
+                    selectedSquare = null;
+                }
+            }
+            render();
+        }
+
+        function getCoords(name) {
+            return { r: 8 - parseInt(name[1]), c: name.charCodeAt(0) - 97 };
+        }
+
+        function showPromo(tr, tc, fr, fc) {
+            const square = document.querySelector(`[data-square="${String.fromCharCode(97 + tc)}${8 - tr}"]`);
+            const rect = square.getBoundingClientRect();
+            const containerRect = document.getElementById('game-container').getBoundingClientRect();
+            
+            promoEl.style.display = 'flex';
+            promoEl.style.top = (rect.top - containerRect.top - 100) + 'px';
+            promoEl.style.left = (rect.left - containerRect.left) + 'px';
+
+            promoEl.onclick = (e) => e.stopPropagation();
+
+            promoEl.querySelectorAll('button').forEach(btn => {
+                btn.onclick = () => {
+                    const p = btn.dataset.promo;
+                    const uci = String.fromCharCode(97 + fc) + (8 - fr) + String.fromCharCode(97 + tc) + (8 - tr) + p;
+                    window.chess.move(uci);
+                    pendingMove = null;
+                    promoEl.style.display = 'none';
+                };
+            });
+        }
+
+        function computerMove() {
+            const moves = window.chess.moves();
+            if (moves.length === 0) return;
+            // Very simple random move
+            const move = moves[Math.floor(Math.random() * moves.length)];
+            window.chess.move(move);
+        }
+
+        // Initialization
+        window.chess.load("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    </script>
+</body>
+</html>

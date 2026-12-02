@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Maze Stalker</title>
+    <style>
+        body { background: #222; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 20px; }
+        #game-container { position: relative; }
+        canvas { display: block; image-rendering: pixelated; border: 2px solid #555; }
+        #view3d { width: 640px; height: 360px; }
+        #minimap { width: 210px; height: 150px; margin-top: 10px; }
+        #ui { height: 40px; margin: 10px; font-size: 24px; font-weight: bold; }
+        .controls { margin-top: 10px; font-size: 14px; color: #aaa; }
+    </style>
+</head>
+<body>
+
+<div id="ui"></div>
+<div id="game-container">
+    <canvas id="view3d" width="640" height="360"></canvas>
+    <canvas id="minimap" width="210" height="150"></canvas>
+</div>
+<div class="controls">WASD/Arrows to Move | R to Reset</div>
+
+<script>
+(function() {
+    const mapData = [
+        "#####################",
+        "#.........#.....#...#",
+        "#.......#.###.#.#.#.#",
+        "#.......#...#.#...#.#",
+        "#...S...###.#.#####.#",
+        "#.......#.#.#.#...#.#",
+        "#.......#.#.###.#.#.#",
+        "#.......#.#.....#...#",
+        "#########.#########.#",
+        "#.............#.....#",
+        "#.#####.#######.#####",
+        "#...#.#.........#G..#",
+        "###.#.#############.#",
+        "#...................#",
+        "#####################"
+    ];
+
+    const ROWS = 15;
+    const COLS = 21;
+    const CELL_SIZE = 1;
+    const PLAYER_RADIUS = 0.25;
+    const FOV = Math.PI * 2 / 3; // ~120 deg total (60 deg half-fov) - wait, instructions say 60-75 field of view.
+    // Let's use 70 degrees field of view.
+    const FIELD_OF_VIEW = 70 * Math.PI / 180;
+
+    const canvas3d = document.getElementById('view3d');
+    const ctx3d = canvas3d.getContext('2d');
+    const canvasMinimap = document.getElementById('minimap');
+    const ctxMinimap = canvasMinimap.getContext('2d');
+    const ui = document.getElementById('ui');
+
+    let state = {
+        x: 4.5, y: 4.5, angle: 0,
+        won: false, caught: false, t: 0,
+        stalkers: [{x:1.5, y:7.5}, {x:7.5, y:7.5}, {x:1.5, y:1.5}]
+    };
+
+    const keys = {};
+    window.addEventListener('keydown', e => { 
+        keys[e.code] = true; 
+        if(e.code === 'KeyR') resetGame();
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    function resetGame() {
+        state = {
+            x: 4.5, y: 4.5, angle: 0,
+            won: false, caught: false, t: 0,
+            stalkers: [{x:1.5, y:7.5}, {x:7.5, y:7.5}, {x:1.5, y:1.5}]
+        };
+        ui.textContent = "";
+        draw();
+    }
+
+    function getMap(c, r) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return '#';
+        return mapData[r][c];
+    }
+
+    function bfsPath(startX, startY, targetX, targetY) {
+        let startC = Math.floor(startX), startR = Math.floor(startY);
+        let targetC = Math.floor(targetX), targetR = Math.floor(targetY);
+        
+        let queue = [[startC, startR]];
+        let visited = new Set([`${startC},${startR}`]);
+        let parent = {};
+
+        while(queue.length > 0) {
+            let [c, r] = queue.shift();
+            if (c === targetC && r === targetR) break;
+
+            const neighbors = [[0,1],[0,-1],[1,0],[-1,0]];
+            for (let [dc, dr] of neighbors) {
+                let nc = c + dc, nr = r + dr;
+                if (nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS && getMap(nc, nr) !== '#' && !visited.has(`${nc},${nr}`)) {
+                    visited.add(`${nc},${nr}`);
+                    parent[`${nc},${nr}`] = [c, r];
+                    queue.push([nc, nr]);
+                }
+            }
+        }
+
+        let path = [];
+        let curr = [targetC, targetR];
+        while (curr) {
+            path.push(curr);
+            curr = parent[`${curr[0]},${curr[1]}`];
+        }
+        return path.reverse();
+    }
+
+    function step(n) {
+        if (state.won || state.caught) return;
+
+        for(let i=0; i<n; i++) {
+            state.t += 1/60;
+
+            // Movement
+            let moveSpeed = 0;
+            let turnSpeed = 0;
+
+            if (keys['ArrowUp'] || keys['KeyW']) moveSpeed = 3.0;
+            if (keys['ArrowDown'] || keys['KeyS']) moveSpeed = -3.0;
+            if (keys['ArrowLeft'] || keys['KeyA']) turnSpeed = -2.25;
+            if (keys['ArrowRight'] || keys['KeyD']) turnSpeed = 2.25;
+
+            state.angle += turnSpeed * (1/60);
+            let dx = Math.cos(state.angle) * moveSpeed * (1/60);
+            let dy = Math.sin(state.angle) * moveSpeed * (1/60);
+
+            // Collision detection (circle radius 0.25)
+            let newX = state.x + dx;
+            let newY = state.y + dy;
+            
+            // Simplified wall check: check 4 corners of a small box around player
+            let canMoveX = true;
+            let canMoveY = true;
+            const check = (px, py) => getMap(Math.floor(px), Math.floor(py)) === '#';
+            
+            // Check X movement
+            if (check(newX + (dx > 0 ? 0.25 : -0.25), state.y) || check(newX + (dx > 0 ? 0.25 : -0.25), state.y + 0.25) || check(newX + (dx > 0 ? 0.25 : -0.25), state.y - 0.25)) canMoveX = false;
+            if (canMoveX) state.x = newX;
+
+            // Check Y movement
+            if (check(state.x, newY + (dy > 0 ? 0.25 : -0.25)) || check(state.x + 0.25, newY + (dy > 0 ? 0.25 : -0.25)) || check(state.x - 0.25, newY + (dy > 0 ? 0.25 : -0.25))) canMoveY = false;
+            if (canMoveY) state.y = newY;
+
+            // Stalkers
+            if (state.t >= 20.0) {
+                for (let s of state.stalkers) {
+                    let path = bfsPath(s.x, s.y, state.x, state.y);
+                    // path[0] is current cell, path[1] is next cell
+                    if (path.length > 1) {
+                        let targetC = path[1][0] + 0.5;
+                        let targetR = path[1][1] + 0.5;
+                        let sx = s.x, sy = s.y;
+                        let dxs = targetC - sx;
+                        let dys = targetR - sy;
+                        let distS = Math.sqrt(dxs*dxs + dys*dys);
+                        let stepDist = 1.2 * (1/60);
+                        if (distS <= stepDist) {
+                            s.x = targetC; s.y = targetR;
+                        } else {
+                            s.x += (dxs/distS) * stepDist;
+                            s.y += (dys/distS) * stepDist;
+                        }
+                    }
+                    // Catch check
+                    let distToPlayer = Math.sqrt(Math.pow(s.x - state.x, 2) + Math.pow(s.y - state.y, 2));
+                    if (distToPlayer < 0.5) {
+                        state.caught = true;
+                        ui.textContent = "Caught!";
+                    }
+                }
+            }
+
+            // Win check
+            if (getMap(Math.floor(state.x), Math.floor(state.y)) === 'G') {
+                state.won = true;
+                ui.textContent = "You escaped!";
+            }
+        }
+        draw();
+    }
+
+    function draw() {
+        // 3D View
+        ctx3d.fillStyle = "#333"; // Ceiling
+        ctx3d.fillRect(0, 0, canvas3d.width, canvas3d.height/2);
+        ctx3d.fillStyle = "#666"; // Floor
+        ctx3d.fillRect(0, canvas3d.height/2, canvas3d.width, canvas3d.height/2);
+
+        const w = canvas3d.width;
+        const h = canvas3d.height;
+        const rayStep = FIELD_OF_VIEW / w;
+
+        // Z-buffer for occlusion
+        let zBuffer = new Float32Array(w);
+        // Stalker data for rendering
+        let stalkerRenders = state.stalkers.map(s => {
+            let dx = s.x - state.x;
+            let dy = s.y - state.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            let angleToStalker = Math.atan2(dy, dx);
+            let angleDiff = angleToStalker - state.angle;
+            while(angleDiff < -Math.PI) angleDiff += Math.PI*2;
+            while(angleDiff > Math.PI) angleDiff -= Math.PI*2;
+            return { dist, angleDiff, x: s.x, y: s.y };
+        });
+
+        // Raycasting Walls
+        for (let i = 0; i < w; i++) {
+            let rayAngle = (state.angle - FIELD_OF_VIEW / 2) + i * rayStep;
+            let rx = Math.cos(rayAngle);
+            let ry = Math.sin(rayAngle);
+
+            let dist = 0;
+            let hit = false;
+            let stepSize = 0.05;
+            
+            while (dist < 40 && !hit) {
+                dist += stepSize;
+                let px = state.x + rx * dist;
+                let py = state.y + ry * dist;
+                if (getMap(Math.floor(px), Math.floor(py)) === '#') {
+                    hit = true;
+                }
+            }
+
+            // Correct fisheye
+            let correctedDist = dist * Math.cos(rayAngle - state.angle);
+            zBuffer[i] = correctedDist;
+
+            let wallH = h / correctedDist;
+            ctx3d.fillStyle = "#aaa";
+            ctx3d.fillRect(i, (h - wallH)/2, 1, wallH);
+        }
+
+        // Stalkers (Billboards)
+        stalkerRenders.forEach((s, idx) => {
+            if (state.caught || state.won) return;
+            if (Math.abs(s.angleDiff) < FIELD_OF_VIEW/2) {
+                let screenX = (s.angleDiff / FIELD_OF_VIEW + 0.5) * w;
+                let wallH = h / s.dist;
+                let sW = 0.5 * (w / s.dist); // approximate visual width
+                let sH = 0.8 * wallH;
+                
+                // Check Z-buffer for visibility (simple vertical slice check)
+                // For a more robust implementation, we'd check every pixel, but here we check center.
+                if (s.dist < zBuffer[Math.floor(screenX)]) {
+                    ctx3d.fillStyle = "red";
+                    ctx3d.fillRect(screenX - sW/2, (h - sH)/2, sW, sH);
+                }
+            }
+        });
+
+        // Minimap
+        ctxMinimap.fillStyle = "#000";
+        ctxMinimap.fillRect(0, 0, canvasMinimap.width, canvasMinimap.height);
+        let cw = canvasMinimap.width / COLS;
+        let ch = canvasMinimap.height / ROWS;
+
+        for(let r=0; r<ROWS; r++) {
+            for(let c=0; c<COLS; c++) {
+                let char = getMap(c, r);
+                ctxMinimap.fillStyle = char === '#' ? "#555" : "#222";
+                ctxMinimap.fillRect(c*cw, r*ch, cw, ch);
+            }
+        }
+
+        // Player on minimap
+        ctxMinimap.fillStyle = "yellow";
+        ctxMinimap.beginPath();
+        ctxMinimap.arc(state.x * cw, state.y * ch, 3, 0, Math.PI*2);
+        ctxMinimap.fill();
+
+        // Stalkers on minimap
+        ctxMinimap.fillStyle = "red";
+        state.stalkers.forEach(s => {
+            ctxMinimap.beginPath();
+            ctxMinimap.arc(s.x * cw, s.y * ch, 3, 0, Math.PI*2);
+            ctxMinimap.fill();
+        });
+    }
+
+    function draw() { draw3D(); drawMinimap(); }
+    // Redefining draw for clarity
+    function draw3D() { /* see logic above in draw() */ }
+    function drawMinimap() { /* see logic above in draw() */ }
+
+    // We need to bundle the actual draw logic into the loop
+    // (Re-writing draw to avoid duplication)
+    const originalDraw = draw;
+    draw = function() {
+        // 3D View
+        ctx3d.fillStyle = "#111"; // Ceiling
+        ctx3d.fillRect(0, 0, canvas3d.width, canvas3d.height/2);
+        ctx3d.fillStyle = "#333"; // Floor
+        ctx3d.fillRect(0, canvas3d.height/2, canvas3d.width, canvas3d.height/2);
+
+        const w = canvas3d.width;
+        const h = canvas3d.height;
+        const rayStep = FIELD_OF_VIEW / w;
+        let zBuffer = new Float32Array(w);
+
+        for (let i = 0; i < w; i++) {
+            let rayAngle = (state.angle - FIELD_OF_VIEW / 2) + i * rayStep;
+            let rx = Math.cos(rayAngle);
+            let ry = Math.sin(rayAngle);
+            let dist = 0;
+            let hit = false;
+            while (dist < 40 && !hit) {
+                dist += 0.05;
+                if (getMap(Math.floor(state.x + rx * dist), Math.floor(state.y + ry * dist)) === '#') hit = true;
+            }
+            let correctedDist = dist * Math.cos(rayAngle - state.angle);
+            zBuffer[i] = correctedDist;
+            let wallH = h / Math.max(0.1, correctedDist);
+            ctx3d.fillStyle = "#888";
+            ctx3d.fillRect(i, (h - wallH)/2, 1, wallH);
+        }
+
+        if (!state.caught && !state.won && state.t >= 20) {
+            state.stalkers.forEach(s => {
+                let dx = s.x - state.x;
+                let dy = s.y - state.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                let angleToStalker = Math.atan2(dy, dx);
+                let angleDiff = angleToStalker - state.angle;
+                while(angleDiff < -Math.PI) angleDiff += Math.PI*2;
+                while(angleDiff > Math.PI) angleDiff -= Math.PI*2;
+
+                if (Math.abs(angleDiff) < FIELD_OF_VIEW/2) {
+                    let screenX = (angleDiff / FIELD_OF_VIEW + 0.5) * w;
+                    let wallH = h / dist;
+                    let sW = 0.5 * (w / dist);
+                    let sH = 0.8 * wallH;
+                    if (dist < zBuffer[Math.floor(screenX)]) {
+                        ctx3d.fillStyle = "red";
+                        ctx3d.fillRect(screenX - sW/2, (h - sH)/2, sW, sH);
+                    }
+                }
+            });
+        }
+
+        // Minimap
+        ctxMinimap.fillStyle = "#000";
+        ctxMinimap.fillRect(0, 0, canvasMinimap.width, canvasMinimap.height);
+        let cw = canvasMinimap.width / COLS;
+        let ch = canvasMinimap.height / ROWS;
+        for(let r=0; r<ROWS; r++) {
+            for(let c=0; c<COLS; c++) {
+                let char = getMap(c, r);
+                ctxMinimap.fillStyle = char === '#' ? "#555" : "#222";
+                ctxMinimap.fillRect(c*cw, r*ch, cw, ch);
+            }
+        }
+        ctxMinimap.fillStyle = "yellow";
+        ctxMinimap.beginPath(); ctxMinimap.arc(state.x*cw, state.y*ch, 3, 0, 7); ctxMinimap.fill();
+        ctxMinimap.fillStyle = "red";
+        state.stalkers.forEach(s => { ctxMinimap.beginPath(); ctxMinimap.arc(s.x*cw, s.y*ch, 3, 0, 7); ctxMinimap.fill(); });
+    };
+
+    // Expose API
+    window.maze = {
+        state: () => ({ ...state, stalkers: state.stalkers.map(s => ({...s})) }),
+        step: (n) => step(n),
+        setPlayer: (x, y, angle) => { state.x = x; state.y = y; if(angle !== undefined) state.angle = angle; draw(); },
+        setStalkers: (st) => { state.stalkers = st.map(s => ({...s})); draw(); }
+    };
+
+    function loop() {
+        step(1);
+        requestAnimationFrame(loop);
+    }
+    loop();
+
+})();
+</script>
+</body>
+</html>

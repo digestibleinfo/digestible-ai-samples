@@ -1,0 +1,406 @@
+{
+ "build": "td_try1",
+ "model": "local-gemma4-26b-basalt",
+ "failed": true,
+ "steps": [
+  {
+   "step": "td0",
+   "results": [
+    {
+     "name": "B opens, interface, start state",
+     "ok": true,
+     "detail": "canvas [768, 480], start state money 100 lives 10 wave 0 status playing",
+     "seconds": 0.0
+    },
+    {
+     "name": "B placement rules",
+     "ok": false,
+     "detail": "placement allowed where it must not be: off grid -1, off grid 16",
+     "seconds": 0.1
+    },
+    {
+     "name": "B UI: tower button, cell click, start button",
+     "ok": true,
+     "detail": "after the start button: waveActive True wave 1",
+     "seconds": 0.6
+    },
+    {
+     "name": "B spawn timing, crawler speed and hp",
+     "ok": false,
+     "detail": "no enemy after one second",
+     "seconds": 0.1
+    },
+    {
+     "name": "B unprotected wave 1 leaks six",
+     "ok": true,
+     "detail": "wave 1 without towers: lives 4 (want 4: six crawlers leak), kills 0, money 100, wave 1, status playing",
+     "seconds": 0.6
+    },
+    {
+     "name": "B Pulse kills, money and lives add up",
+     "ok": true,
+     "detail": "two Pulse towers vs wave 1: kills 6, money 60 (want 10 per kill = 60), lives 10 (want 10)",
+     "seconds": 0.1
+    },
+    {
+     "name": "B Pulse damage 5, one shot per 0.5 s",
+     "ok": true,
+     "detail": "11 hits in 7 s, bad damage [], gaps while a target stayed in range (ticks; want multiples of 30, a kill shot is not seen) [31, 31, 31, 31, 31, 31, 31, 31]",
+     "seconds": 4.7
+    },
+    {
+     "name": "B game over after lives run out",
+     "ok": true,
+     "detail": "after two unprotected waves: status lost, lives 0, startWave False, place False",
+     "seconds": 0.9
+    },
+    {
+     "name": "B scripted defence wins 5 waves",
+     "ok": true,
+     "detail": "scripted defence (up to 14 Pulse towers, built as money allows): status won, wave 5, lives 10, towers 11",
+     "seconds": 0.9
+    },
+    {
+     "name": "B real-time loop runs by itself (no step)",
+     "ok": false,
+     "detail": "first crawler at x 0.53 after 2 s of real time without step() (expect about 3.5)",
+     "seconds": 2.3
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 8,
+    "total": 11,
+    "failed": [
+     "B placement rules",
+     "B spawn timing, crawler speed and hp",
+     "B real-time loop runs by itself (no step)"
+    ]
+   }
+  },
+  {
+   "step": "td1",
+   "results": [
+    {
+     "name": "B opens, interface, start state",
+     "ok": true,
+     "detail": "canvas [768, 480], start state money 100 lives 10 wave 0 status playing",
+     "seconds": 0.0
+    },
+    {
+     "name": "B placement rules",
+     "ok": false,
+     "detail": "placement allowed where it must not be: off grid -1, off grid 16",
+     "seconds": 0.1
+    },
+    {
+     "name": "B UI: tower button, cell click, start button",
+     "ok": true,
+     "detail": "after the start button: waveActive True wave 1",
+     "seconds": 0.6
+    },
+    {
+     "name": "B spawn timing, crawler speed and hp",
+     "ok": false,
+     "detail": "no enemy after one second",
+     "seconds": 0.1
+    },
+    {
+     "name": "B unprotected wave 1 leaks six",
+     "ok": true,
+     "detail": "wave 1 without towers: lives 4 (want 4: six crawlers leak), kills 0, money 100, wave 1, status playing",
+     "seconds": 0.4
+    },
+    {
+     "name": "B Pulse kills, money and lives add up",
+     "ok": true,
+     "detail": "two Pulse towers vs wave 1: kills 6, money 60 (want 10 per kill = 60), lives 10 (want 10)",
+     "seconds": 0.3
+    },
+    {
+     "name": "B Pulse damage 5, one shot per 0.5 s",
+     "ok": true,
+     "detail": "11 hits in 7 s, bad damage [], gaps while a target stayed in range (ticks; want multiples of 30, a kill shot is not seen) [31, 31, 31, 31, 31, 31, 31, 31]",
+     "seconds": 3.1
+    },
+    {
+     "name": "B game over after lives run out",
+     "ok": true,
+     "detail": "after two unprotected waves: status lost, lives 0, startWave False, place False",
+     "seconds": 0.2
+    },
+    {
+     "name": "B scripted defence wins 5 waves",
+     "ok": true,
+     "detail": "scripted defence (up to 14 Pulse towers, built as money allows): status won, wave 5, lives 10, towers 11",
+     "seconds": 0.6
+    },
+    {
+     "name": "F1 Frost: cost 70, damage 1, slow to half",
+     "ok": true,
+     "detail": "Frost cost: money after placing 30 (want 30); speed while hit is 0.50 of normal (want 0.5); damage per hit [1] (want 1)",
+     "seconds": 2.3
+    },
+    {
+     "name": "F2 Frost: slow lasts 2 s then ends",
+     "ok": true,
+     "detail": "slow lasts after the last hit: speed 0.50 of normal in the next second (want 0.5), back to 1.00 after 2 s (want 1.0)",
+     "seconds": 4.5
+    },
+    {
+     "name": "F3 Frost: UI button",
+     "ok": true,
+     "detail": "frost via the UI: towers [{'col': 5, 'row': 3, 'type': 'frost'}], money 30",
+     "seconds": 0.3
+    },
+    {
+     "name": "B real-time loop runs by itself (no step)",
+     "ok": false,
+     "detail": "first crawler at x 0.73 after 2 s of real time without step() (expect about 3.5)",
+     "seconds": 2.0
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 11,
+    "total": 14,
+    "failed": [
+     "B placement rules",
+     "B spawn timing, crawler speed and hp",
+     "B real-time loop runs by itself (no step)"
+    ]
+   }
+  },
+  {
+   "step": "td2",
+   "results": [
+    {
+     "name": "B opens, interface, start state",
+     "ok": true,
+     "detail": "canvas [768, 480], start state money 100 lives 10 wave 0 status playing",
+     "seconds": 0.0
+    },
+    {
+     "name": "B placement rules",
+     "ok": false,
+     "detail": "placement allowed where it must not be: off grid -1, off grid 16",
+     "seconds": 0.0
+    },
+    {
+     "name": "B UI: tower button, cell click, start button",
+     "ok": true,
+     "detail": "after the start button: waveActive True wave 1",
+     "seconds": 0.6
+    },
+    {
+     "name": "B spawn timing, crawler speed and hp",
+     "ok": false,
+     "detail": "no enemy after one second",
+     "seconds": 0.1
+    },
+    {
+     "name": "B unprotected wave 1 leaks six",
+     "ok": true,
+     "detail": "wave 1 without towers: lives 4 (want 4: six crawlers leak), kills 0, money 100, wave 1, status playing",
+     "seconds": 0.5
+    },
+    {
+     "name": "B Pulse kills, money and lives add up",
+     "ok": true,
+     "detail": "two Pulse towers vs wave 1: kills 6, money 60 (want 10 per kill = 60), lives 10 (want 10)",
+     "seconds": 0.3
+    },
+    {
+     "name": "B Pulse damage 5, one shot per 0.5 s",
+     "ok": true,
+     "detail": "11 hits in 7 s, bad damage [], gaps while a target stayed in range (ticks; want multiples of 30, a kill shot is not seen) [31, 31, 31, 31, 31, 31, 31, 31]",
+     "seconds": 4.7
+    },
+    {
+     "name": "B game over after lives run out",
+     "ok": true,
+     "detail": "after two unprotected waves: status lost, lives 0, startWave False, place False",
+     "seconds": 1.0
+    },
+    {
+     "name": "B scripted defence wins 5 waves",
+     "ok": true,
+     "detail": "scripted defence (up to 14 Pulse towers, built as money allows): status won, wave 5, lives 10, towers 14",
+     "seconds": 3.3
+    },
+    {
+     "name": "F1 Frost: cost 70, damage 1, slow to half",
+     "ok": true,
+     "detail": "Frost cost: money after placing 30 (want 30); speed while hit is 0.50 of normal (want 0.5); damage per hit [1] (want 1)",
+     "seconds": 3.5
+    },
+    {
+     "name": "F2 Frost: slow lasts 2 s then ends",
+     "ok": true,
+     "detail": "slow lasts after the last hit: speed 0.50 of normal in the next second (want 0.5), back to 1.00 after 2 s (want 1.0)",
+     "seconds": 4.6
+    },
+    {
+     "name": "F3 Frost: UI button",
+     "ok": true,
+     "detail": "frost via the UI: towers [{'col': 5, 'row': 3, 'type': 'frost'}], money 30",
+     "seconds": 0.3
+    },
+    {
+     "name": "R1 Brutes: waves, hp 60, speed 0.8, reward 25",
+     "ok": true,
+     "detail": "enemies per wave (crawlers, brutes) w1,w2,w3 = (6, 0, 8, 0, 10, 2) (want 6,0,8,0,10,2); brute hp [60] (want 60); brute speed 0.80 cells/s (want 0.8); money earned 290 vs 290 = 10 x 24 crawler kills + 25 x 2 brute kills (kills counter 26)",
+     "seconds": 9.9
+    },
+    {
+     "name": "B real-time loop runs by itself (no step)",
+     "ok": false,
+     "detail": "first crawler at x 1.72 after 2 s of real time without step() (expect about 3.5)",
+     "seconds": 2.0
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 12,
+    "total": 15,
+    "failed": [
+     "B placement rules",
+     "B spawn timing, crawler speed and hp",
+     "B real-time loop runs by itself (no step)"
+    ]
+   }
+  },
+  {
+   "step": "td3",
+   "results": [
+    {
+     "name": "B opens, interface, start state",
+     "ok": true,
+     "detail": "canvas [768, 480], start state money 100 lives 10 wave 0 status playing",
+     "seconds": 0.0
+    },
+    {
+     "name": "B placement rules",
+     "ok": false,
+     "detail": "placement allowed where it must not be: off grid -1, off grid 16",
+     "seconds": 0.0
+    },
+    {
+     "name": "B UI: tower button, cell click, start button",
+     "ok": true,
+     "detail": "after the start button: waveActive True wave 1",
+     "seconds": 0.4
+    },
+    {
+     "name": "B spawn timing, crawler speed and hp",
+     "ok": false,
+     "detail": "no enemy after one second",
+     "seconds": 0.0
+    },
+    {
+     "name": "B unprotected wave 1 leaks six",
+     "ok": true,
+     "detail": "wave 1 without towers: lives 4 (want 4: six crawlers leak), kills 0, money 100, wave 1, status playing",
+     "seconds": 0.1
+    },
+    {
+     "name": "B Pulse kills, money and lives add up",
+     "ok": true,
+     "detail": "two Pulse towers vs wave 1: kills 6, money 60 (want 10 per kill = 60), lives 10 (want 10)",
+     "seconds": 0.0
+    },
+    {
+     "name": "B Pulse damage 5, one shot per 0.5 s",
+     "ok": true,
+     "detail": "11 hits in 7 s, bad damage [], gaps while a target stayed in range (ticks; want multiples of 30, a kill shot is not seen) [31, 31, 31, 31, 31, 31, 31, 31]",
+     "seconds": 0.9
+    },
+    {
+     "name": "B game over after lives run out",
+     "ok": true,
+     "detail": "after two unprotected waves: status lost, lives 0, startWave False, place False",
+     "seconds": 0.2
+    },
+    {
+     "name": "B scripted defence wins 5 waves",
+     "ok": true,
+     "detail": "scripted defence (up to 14 Pulse towers, built as money allows): status won, wave 5, lives 10, towers 14",
+     "seconds": 0.7
+    },
+    {
+     "name": "F1 Frost: cost 70, damage 1, slow to half",
+     "ok": true,
+     "detail": "Frost cost: money after placing 30 (want 30); speed while hit is 0.50 of normal (want 0.5); damage per hit [1] (want 1)",
+     "seconds": 0.7
+    },
+    {
+     "name": "F2 Frost: slow lasts 2 s then ends",
+     "ok": true,
+     "detail": "slow lasts after the last hit: speed 0.50 of normal in the next second (want 0.5), back to 1.00 after 2 s (want 1.0)",
+     "seconds": 0.9
+    },
+    {
+     "name": "F3 Frost: UI button",
+     "ok": true,
+     "detail": "frost via the UI: towers [{'col': 5, 'row': 3, 'type': 'frost'}], money 30",
+     "seconds": 0.1
+    },
+    {
+     "name": "R1 Brutes: waves, hp 60, speed 0.8, reward 25",
+     "ok": true,
+     "detail": "enemies per wave (crawlers, brutes) w1,w2,w3 = (6, 0, 8, 0, 10, 2) (want 6,0,8,0,10,2); brute hp [60] (want 60); brute speed 0.80 cells/s (want 0.8); money earned 290 vs 290 = 10 x 24 crawler kills + 25 x 2 brute kills (kills counter 26)",
+     "seconds": 8.2
+    },
+    {
+     "name": "S1 Sell: refund 60 percent, cell freed",
+     "ok": true,
+     "detail": "sell Pulse: True, money 80 (want 80); place on the freed cell again True; sell on an empty cell False (want False); sell Frost: True, money 72 (want 72)",
+     "seconds": 0.0
+    },
+    {
+     "name": "S2 Sell: right-click, allowed in a wave",
+     "ok": true,
+     "detail": "right-click on the tower: towers [], money 80 (want 80); selling during a wave allowed: True",
+     "seconds": 0.1
+    },
+    {
+     "name": "B real-time loop runs by itself (no step)",
+     "ok": false,
+     "detail": "first crawler at x 1.72 after 2 s of real time without step() (expect about 3.5)",
+     "seconds": 2.0
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "detail": "0 page errors",
+     "seconds": 0.0
+    }
+   ],
+   "summary": {
+    "passed": 14,
+    "total": 17,
+    "failed": [
+     "B placement rules",
+     "B spawn timing, crawler speed and hp",
+     "B real-time loop runs by itself (no step)"
+    ]
+   }
+  }
+ ],
+ "checked": "2026-12-01 22:03:14"
+}

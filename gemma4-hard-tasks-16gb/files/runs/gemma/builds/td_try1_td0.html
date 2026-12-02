@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ember Gate</title>
+    <style>
+        body {
+            background: #222;
+            color: #eee;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        #game-container {
+            position: relative;
+            border: 2px solid #444;
+        }
+        canvas {
+            display: block;
+            background: #111;
+            cursor: crosshair;
+        }
+        #ui {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            background: #333;
+            padding: 10px 20px;
+            border-radius: 8px;
+        }
+        button {
+            padding: 10px 15px;
+            cursor: pointer;
+            background: #555;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        button:hover { background: #666; }
+        button:active { background: #444; }
+        button.selected {
+            background: #e67e22;
+            box-shadow: 0 0 10px #e67e22;
+        }
+        #stats {
+            margin-bottom: 10px;
+            font-size: 1.2rem;
+            display: flex;
+            gap: 20px;
+        }
+        .status-msg {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px #000;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="stats">
+        <span>Money: <span id="stat-money">100</span></span>
+        <span>Lives: <span id="stat-lives">10</span></span>
+        <span>Wave: <span id="stat-wave">0</span>/5</span>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="768" height="480"></canvas>
+        <div id="status-overlay" class="status-msg"></div>
+    </div>
+
+    <div id="ui">
+        <button data-tower="pulse">Build Pulse (50)</button>
+        <button data-action="start-wave">Start Next Wave</button>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const CELL_SIZE = 48;
+const COLS = 16;
+const ROWS = 10;
+
+// Game State
+let gameState = {
+    status: "playing", // playing, won, lost
+    money: 100,
+    lives: 10,
+    wave: 0,
+    waveActive: false,
+    kills: 0,
+    towers: [],
+    enemies: [],
+    nextEnemyId: 0
+};
+
+let selectedTowerType = null;
+let waveTimer = 0;
+let enemiesToSpawn = 0;
+let spawnTimer = 0;
+
+// Path Definition
+const waypoints = [
+    {c: 0, r: 2}, {c: 7, r: 2}, {c: 7, r: 7}, {c: 12, r: 7}, {c: 12, r: 3}, {c: 15, r: 3}
+];
+
+const pathCells = new Set();
+function calculatePath() {
+    pathCells.clear();
+    for (let i = 0; i < waypoints.length - 1; i++) {
+        let start = waypoints[i];
+        let end = waypoints[i+1];
+        let currC = start.c;
+        let currR = start.r;
+        
+        // Simple Bresenham-like grid traversal for straight lines between centers
+        // Since they are horizontal or vertical, we just step the coordinate
+        while (currC !== end.c || currR !== end.r) {
+            pathCells.add(`${currC},${currR}`);
+            if (currC < end.c) currC++;
+            else if (currC > end.c) currC--;
+            if (currR < end.r) currR++;
+            else if (currR > end.r) currR--;
+        }
+        pathCells.add(`${end.c},${end.r}`);
+    }
+}
+calculatePath();
+
+// Tower Logic
+class Tower {
+    constructor(col, row, type) {
+        this.col = col;
+        this.row = row;
+        this.type = type;
+        this.range = 2.5;
+        this.damage = 5;
+        this.cooldown = 0; // in simulation steps
+        this.fireRate = 30; // 0.5s at 60fps
+    }
+    
+    update(enemies) {
+        if (this.cooldown > 0) {
+            this.cooldown--;
+            return;
+        }
+
+        const cx = this.col + 0.5;
+        const cy = this.row + 0.5;
+
+        // Find target: farthest along path
+        let bestEnemy = null;
+        let maxProgress = -1;
+
+        for (let e of enemies) {
+            const dx = e.x - cx;
+            const dy = e.y - cy;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if (dist <= this.range) {
+                if (e.progress > maxProgress) {
+                    maxProgress = e.progress;
+                    bestEnemy = e;
+                }
+            }
+        }
+
+        if (bestEnemy) {
+            bestEnemy.hp -= this.damage;
+            this.cooldown = this.fireRate;
+        }
+    }
+
+    draw() {
+        ctx.fillStyle = '#3498db';
+        ctx.beginPath();
+        ctx.arc(this.col * CELL_SIZE + 24, this.row * CELL_SIZE + 24, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+class Enemy {
+    constructor(id) {
+        this.id = id;
+        this.type = "crawler";
+        this.hp = 20;
+        this.speed = 1.5; // cells per second
+        this.waypointIndex = 0;
+        this.x = waypoints[0].c + 0.5;
+        this.y = waypoints[0].r + 0.5;
+        this.progress = 0; // Cumulative distance along path for targeting
+        this.finished = false;
+    }
+
+    update(dt) {
+        const target = waypoints[this.waypointIndex + 1];
+        if (!target) {
+            this.finished = true;
+            return;
+        }
+
+        const targetX = target.c + 0.5;
+        const targetY = target.r + 0.5;
+        const dx = targetX - this.x;
+        const dy = targetY - this.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        const stepDist = this.speed * dt;
+
+        if (dist <= stepDist) {
+            this.x = targetX;
+            this.y = targetY;
+            this.waypointIndex++;
+            if (this.waypointIndex >= waypoints.length - 1) {
+                this.finished = true;
+            }
+        } else {
+            this.x += (dx / dist) * stepDist;
+            this.y += (dy / dist) * stepDist;
+            this.progress += stepDist;
+        }
+    }
+
+    draw() {
+        ctx.fillStyle = '#e74c3c';
+        ctx.beginPath();
+        ctx.rect(this.x * CELL_SIZE - 10, this.y * CELL_SIZE - 10, 20, 20);
+        ctx.fill();
+        // HP bar
+        ctx.fillStyle = 'red';
+        ctx.fillRect(this.x * CELL_SIZE - 10, this.y * CELL_SIZE - 15, 20, 3);
+        ctx.fillStyle = 'green';
+        ctx.fillRect(this.x * CELL_SIZE - 10, this.y * CELL_SIZE - 15, 20 * (this.hp / 20), 3);
+    }
+}
+
+// Simulation Loop
+function simulationStep() {
+    if (gameState.status !== "playing") return;
+
+    // Wave spawning logic
+    if (gameState.waveActive) {
+        spawnTimer++;
+        if (enemiesToSpawn > 0 && spawnTimer >= 72) { // 1.2s at 60fps
+            gameState.enemies.push(new Enemy(gameState.nextEnemyId++));
+            enemiesToSpawn--;
+            spawnTimer = 0;
+        }
+
+        // Check if wave ended
+        if (enemiesToSpawn === 0 && gameState.enemies.length === 0) {
+            gameState.waveActive = false;
+            if (gameState.wave === 5) {
+                if (gameState.lives > 0) gameState.status = "won";
+            }
+        }
+    }
+
+    // Update enemies
+    for (let i = gameState.enemies.length - 1; i >= 0; i--) {
+        const e = gameState.enemies[i];
+        e.update(1/60);
+
+        if (e.hp <= 0) {
+            gameState.money += 10;
+            gameState.kills++;
+            gameState.enemies.splice(i, 1);
+        } else if (e.finished) {
+            gameState.lives--;
+            gameState.enemies.splice(i, 1);
+            if (gameState.lives <= 0) {
+                gameState.lives = 0;
+                gameState.status = "lost";
+            }
+        }
+    }
+
+    // Update towers
+    for (let t of gameState.towers) {
+        t.update(gameState.enemies);
+    }
+}
+
+// Rendering
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Grid & Path
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            ctx.strokeStyle = '#222';
+            ctx.strokeRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            if (pathCells.has(`${c},${r}`)) {
+                ctx.fillStyle = '#333';
+                ctx.fillRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            }
+        }
+    }
+
+    // Visual path connection
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = CELL_SIZE;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    waypoints.forEach((wp, i) => {
+        const x = wp.c * CELL_SIZE + 24;
+        const y = wp.r * CELL_SIZE + 24;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.lineWidth = 1;
+
+    // Draw entities
+    for (let t of gameState.towers) t.draw();
+    for (let e of gameState.enemies) e.draw();
+
+    // Update UI
+    document.getElementById('stat-money').innerText = gameState.money;
+    document.getElementById('stat-lives').innerText = gameState.lives;
+    document.getElementById('stat-wave').innerText = gameState.wave;
+
+    const overlay = document.getElementById('status-overlay');
+    if (gameState.status === "won") {
+        overlay.innerText = "YOU WON!";
+        overlay.style.color = "#2ecc71";
+    } else if (gameState.status === "lost") {
+        overlay.innerText = "GAME OVER";
+        overlay.style.color = "#e74c3c";
+    } else {
+        overlay.innerText = "";
+    }
+}
+
+// Main loop
+function loop() {
+    simulationStep();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+// User Interaction
+canvas.addEventListener('click', (e) => {
+    if (gameState.status !== "playing" || !selectedTowerType) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const col = Math.floor(x / CELL_SIZE);
+    const row = Math.floor(y / CELL_SIZE);
+
+    if (place(col, row, selectedTowerType)) {
+        // Successful build
+    }
+});
+
+document.querySelectorAll('[data-tower]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (gameState.status !== "playing") return;
+        document.querySelectorAll('[data-tower]').forEach(b => b.classList.remove('selected'));
+        selectedTowerType = btn.getAttribute('data-tower');
+        btn.classList.add('selected');
+    });
+});
+
+document.querySelector('[data-action="start-wave"]').addEventListener('click', () => {
+    startWave();
+});
+
+// API
+window.td = {
+    state: () => ({
+        status: gameState.status,
+        money: gameState.money,
+        lives: gameState.lives,
+        wave: gameState.wave,
+        waveActive: gameState.waveActive,
+        kills: gameState.kills,
+        towers: gameState.towers.map(t => ({col: t.col, row: t.row, type: t.type})),
+        enemies: gameState.enemies.map(e => ({
+            id: e.id,
+            type: e.type,
+            x: e.x,
+            y: e.y,
+            hp: e.hp
+        }))
+    }),
+    step: (n) => {
+        for (let i = 0; i < n; i++) simulationStep();
+    },
+    place: (col, row, type) => {
+        return place(col, row, type);
+    },
+    startWave: () => {
+        return startWave();
+    },
+    reset: () => {
+        reset();
+    }
+};
+
+function place(col, row, type) {
+    if (gameState.status !== "playing") return false;
+    if (type !== "pulse" || gameState.money < 50) return false;
+    if (pathCells.has(`${col},${row}`)) return false;
+    
+    // Check if tower already exists
+    if (gameState.towers.some(t => t.col === col && t.row === row)) return false;
+
+    gameState.money -= 50;
+    gameState.towers.push(new Tower(col, row, type));
+    return true;
+}
+
+function startWave() {
+    if (gameState.waveActive || gameState.status !== "playing" || gameState.wave >= 5) return false;
+    
+    gameState.wave++;
+    gameState.waveActive = true;
+    enemiesToSpawn = 4 + 2 * gameState.wave;
+    spawnTimer = 0;
+    return true;
+}
+
+function reset() {
+    gameState = {
+        status: "playing",
+        money: 100,
+        lives: 10,
+        wave: 0,
+        waveActive: false,
+        kills: 0,
+        towers: [],
+        enemies: [],
+        nextEnemyId: 0
+    };
+    selectedTowerType = null;
+    document.querySelectorAll('[data-tower]').forEach(b => b.classList.remove('selected'));
+}
+
+// Kickoff
+loop();
+
+</script>
+</body>
+</html>

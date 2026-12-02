@@ -1,0 +1,20 @@
+{
+ "build": "chess_try1",
+ "model": "haiku-5-5-claude-code",
+ "failed": true,
+ "steps": [
+  {
+   "step": "chess",
+   "page_failed": "truncated at the reply cap",
+   "results": [],
+   "summary": {
+    "passed": 0,
+    "total": 0,
+    "failed": [
+     "truncated at the reply cap"
+    ]
+   }
+  }
+ ],
+ "checked": "2026-12-01 22:04:34"
+}

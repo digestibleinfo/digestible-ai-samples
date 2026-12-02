@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Maze Stalker</title>
+    <style>
+        body { background: #222; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
+        #game-container { position: relative; margin-top: 20px; }
+        canvas { display: block; image-rendering: pixelated; }
+        #view3d { width: 640px; height: 360px; background: #000; }
+        #minimap { width: 210px; height: 150px; background: #000; margin-top: 10px; border: 2px solid #555; }
+        #ui { margin: 10px; font-size: 24px; font-weight: bold; height: 30px; }
+        .controls { font-size: 14px; color: #888; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div id="ui"></div>
+    <div id="game-container">
+        <canvas id="view3d" width="640" height="360"></canvas>
+        <canvas id="minimap" width="210" height="150"></canvas>
+    </div>
+    <div class="controls">WASD/Arrows to move. R to Reset.</div>
+
+<script>
+(function() {
+    const mapData = [
+        "#####################",
+        "#.........#.....#...#",
+        "#.......#.###.#.#.#.#",
+        "#.......#...#.#...#.#",
+        "#...S...###.#.#####.#",
+        "#.......#.#.#.#...#.#",
+        "#.......#.#.###.#.#.#",
+        "#.......#.#.....#...#",
+        "#########.#########.#",
+        "#.............#.....#",
+        "#.#####.#######.#####",
+        "#...#.#.........#G..#",
+        "###.#.#############.#",
+        "#...................#",
+        "#####################"
+    ];
+
+    const ROWS = 15;
+    const COLS = 21;
+    const CELL_SIZE = 1;
+    const PLAYER_RADIUS = 0.25;
+    const FOV = Math.PI * 65 / 180; // ~65 degrees
+
+    const canvas3d = document.getElementById('view3d');
+    const ctx3d = canvas3d.getContext('2d');
+    const canvasMini = document.getElementById('minimap');
+    const ctxMini = canvasMini.getContext('2d');
+    const ui = document.getElementById('ui');
+
+    let state = {
+        x: 4.5, y: 4.5, angle: 0,
+        won: false, caught: false, t: 0,
+        stalkers: [{x:1.5, y:7.5}, {x:7.5, y:7.5}, {x:1.5, y:1.5}]
+    };
+
+    const keys = {};
+    window.addEventListener('keydown', e => { 
+        keys[e.code] = true; 
+        if(e.code === 'KeyR') resetGame();
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    function resetGame() {
+        state = {
+            x: 4.5, y: 4.5, angle: 0,
+            won: false, caught: false, t: 0,
+            stalkers: [{x:1.5, y:7.5}, {x:7.5, y:7.5}, {x:1.5, y:1.5}]
+        };
+        ui.innerText = "";
+        render();
+    }
+
+    function getCell(cx, cy) {
+        const x = Math.floor(cx);
+        const y = Math.floor(cy);
+        if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return '#';
+        return mapData[y][x];
+    }
+
+    function isWall(cx, cy) {
+        return getCell(cx, cy) === '#';
+    }
+
+    // BFS for shortest path
+    function getNextStep(start, target) {
+        const sx = Math.floor(start.x);
+        const sy = Math.floor(start.y);
+        const tx = Math.floor(target.x);
+        const ty = Math.floor(target.y);
+
+        if (sx === tx && sy === ty) return {x: start.x, y: start.y};
+
+        const queue = [[sx, sy, []]];
+        const visited = new Set([`${sx},${sy}`]);
+        let foundPath = null;
+
+        while (queue.length > 0) {
+            const [cx, cy, path] = queue.shift();
+            if (cx === tx && cy === ty) {
+                foundPath = path;
+                break;
+            }
+            for (const [dx, dy] of [[0,1],[1,0],[0,-1],[-1,0]]) {
+                const nx = cx + dx, ny = cy + dy;
+                if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !isWall(nx, ny) && !visited.has(`${nx},${ny}`)) {
+                    visited.add(`${nx},${ny}`);
+                    queue.push([nx, ny, [...path, {x: nx, y: ny}]]);
+                }
+            }
+        }
+
+        if (foundPath && foundPath.length > 0) {
+            const next = foundPath[0];
+            // Move from current center to next center
+            const dx = next.x + 0.5 - start.x;
+            const dy = next.y + 0.5 - start.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            // The stalker moves at 1.2 cells/sec. In 1/60s, it moves 1.2/60 = 0.02 cells.
+            // But it must move between centers. The logic: move towards the center of the next cell.
+            const stepSize = 1.2 / 60;
+            // Check if we arrived at the center of the next cell
+            // We'll approximate: move towards next center, if we pass it, snap to it.
+            // However, the prompt says "it goes from cell centre to cell centre: between two centres it always continues to the next centre before it may turn".
+            // This means at each step we move a small amount towards the target center.
+            const moveX = (dx / dist) * stepSize;
+            const moveY = (dy / dist) * stepSize;
+            
+            // If we are within a small epsilon of target cell center, snap
+            const targetX = next.x + 0.5;
+            const targetY = next.y + 0.5;
+            if (Math.abs(start.x + moveX - targetX) < 0.01 && Math.abs(start.y + moveY - targetY) < 0.01) {
+                return {x: targetX, y: targetY};
+            }
+            return {x: start.x + moveX, y: start.y + moveY};
+        }
+        return start;
+    }
+
+    function update(dt) {
+        if (state.won || state.caught) return;
+
+        state.t += dt;
+
+        // Movement
+        let moveSpeed = 0;
+        let turnSpeed = 0;
+
+        if (keys['ArrowUp'] || keys['KeyW']) moveSpeed = 3.0;
+        if (keys['ArrowDown'] || keys['KeyS']) moveSpeed = -3.0;
+        if (keys['ArrowLeft'] || keys['KeyA']) turnSpeed = -2.0;
+        if (keys['ArrowRight'] || keys['KeyD']) turnSpeed = 2.0;
+
+        // Rotation
+        state.angle += turnSpeed * dt;
+
+        // Translation with collision
+        if (moveSpeed !== 0) {
+            const nextX = state.x + Math.cos(state.angle) * moveSpeed * dt;
+            const nextY = state.y + Math.sin(state.angle) * moveSpeed * dt;
+            
+            // Check circle collision
+            const checkCollision = (nx, ny) => {
+                // Check 4 corners of a small box around the player radius
+                for(let ox=-1; ox<=1; ox+=2) {
+                    for(let oy=-1; oy<=1; oy+=2) {
+                        // Since walls are axis-aligned, we check distance to cell boundaries
+                        // or more simply: is the player's center too close to any wall?
+                        // We check if the cell the player is in is a wall.
+                        // For a circle radius, we check cells within range.
+                    }
+                }
+                // Simple circle-to-grid collision:
+                // A player at (nx, ny) with radius R is safe if all cells within distance R are not walls.
+                const r = PLAYER_RADIUS;
+                for(let dx=-1; dx<=1; dx++) {
+                    for(let dy=-1; dy<=1; dy++) {
+                        const cellX = Math.floor(nx + (dx*r > 0 ? dx*r : 0)); // approximate
+                        // Actually, for axis-aligned, we check distance to cell edges.
+                    }
+                }
+                // A more robust way for grid:
+                // A point is in a wall if isWall(floor(x), floor(y))
+                // For circle, check distance to all 4 edges of the current cell.
+                return false; // placeholder
+            };
+
+            // Precise circle-wall collision
+            const canMoveTo = (nx, ny) => {
+                const r = PLAYER_RADIUS;
+                // Check the 4 cardinal directions for potential wall contact
+                // Or check the box [nx-r, ny-r, nx+r, ny+r]
+                const xMin = Math.floor(nx - r + 0.0001);
+                const xMax = Math.floor(nx + r - 0.0001);
+                const yMin = Math.floor(ny - r + 0.0001);
+                const yMax = Math.floor(ny + r - 0.0001);
+                // This is still slightly flawed for very small radii, but okay for this game
+                // The real check: is any cell (i, j) such that it intersects the circle a wall?
+                // A cell (i,j) intersects circle (x,y,r) if dist(point, rect) < r
+                for (let i = Math.floor(nx - r); i <= Math.floor(nx + r); i++) {
+                    for (let j = Math.floor(ny - r); j <= Math.floor(ny + r); j++) {
+                        if (isWall(i, j)) {
+                            const cx = i + 0.5;
+                            const cy = j + 0.5;
+                            // distance from center to closest point on cell rectangle
+                            const dx = Math.max(i - nx, 0, nx - (i + 1));
+                            const dy = Math.max(j - ny, 0, ny - (j + 1));
+                            if (Math.sqrt(dx*dx + dy*dy) < r) return false;
+                        }
+                    }
+                }
+                return true;
+            };
+
+            if (canMoveTo(nextX, nextY)) {
+                state.x = nextX;
+                state.y = nextY;
+            }
+        }
+
+        // Stalkers
+        if (state.t >= 20.0) {
+            for (let s of state.stalkers) {
+                const nextS = getNextStep(s, {x: state.x, y: state.y});
+                s.x = nextS.x;
+                s.y = nextS.y;
+
+                const dist = Math.sqrt((s.x - state.x)**2 + (s.y - state.y)**2);
+                if (dist < 0.5) {
+                    state.caught = true;
+                    ui.innerText = "Caught!";
+                    ui.style.color = "red";
+                }
+            }
+        }
+
+        // Goal
+        if (getCell(state.x, state.y) === 'G') {
+            state.won = true;
+            ui.innerText = "You escaped!";
+            ui.style.color = "lime";
+        }
+    }
+
+    function render() {
+        // 1. 3D View
+        ctx3d.fillStyle = "#333"; // Ceiling
+        ctx3d.fillRect(0, 0, canvas3d.width, canvas3d.height/2);
+        ctx3d.fillStyle = "#666"; // Floor
+        ctx3d.fillRect(0, canvas3d.height/2, canvas3d.width, canvas3d.height/2);
+
+        const numCols = canvas3d.width;
+        const depthBuffer = new Float32Array(numCols).fill(1000);
+        const stalkerData = []; // {dist, col, height, color}
+
+        for (let i = 0; i < numCols; i++) {
+            const rayAngle = (state.angle - FOV/2) + (i / numCols) * FOV;
+            const dx = Math.cos(rayAngle);
+            const dy = Math.sin(rayAngle);
+
+            let dist = 0;
+            let hit = false;
+            let wallCol = "#fff";
+
+            // DDA-like Raycasting
+            let px = state.x;
+            let py = state.y;
+            const step = 0.05;
+            
+            // Faster Raycasting: DDA
+            let rx = state.x;
+            let ry = state.y;
+            const dirX = Math.cos(rayAngle);
+            const dirY = Math.sin(rayAngle);
+
+            // Simple ray marching for simplicity (DDA is better but harder to implement perfectly in 1 file without bugs)
+            // We use a fine step to avoid skipping walls
+            for(let d=0; d<20; d += step) {
+                const tx = state.x + dirX * d;
+                const ty = state.y + dirY * d;
+                if(isWall(tx, ty)) {
+                    dist = d;
+                    hit = true;
+                    break;
+                }
+            }
+
+            if (hit) {
+                // Fix fisheye
+                const correctedDist = dist * Math.cos(rayAngle - state.angle);
+                depthBuffer[i] = correctedDist;
+                const h = canvas3d.height / correctedDist;
+                
+                // Draw wall strip
+                ctx3d.fillStyle = "#888"; // Wall color
+                ctx3d.fillRect(i, (canvas3d.height - h)/2, 1, h);
+            }
+        }
+
+        // Draw Stalkers as billboards
+        // Need to re-calculate rays to find where stalkers are visible
+        for(let sIdx=0; sIdx < state.stalkers.length; sIdx++) {
+            const s = state.stalkers[sIdx];
+            const dx = s.x - state.x;
+            const dy = s.y - state.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            const angleToStalker = Math.atan2(dy, dx);
+            
+            // Check if in FOV
+            let angleDiff = angleToStalker - state.angle;
+            while(angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            while(angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+
+            if (Math.abs(angleDiff) < FOV/2) {
+                const col = Math.floor((angleDiff / FOV + 0.5) * numCols);
+                if (col >= 0 && col < numCols && dist < depthBuffer[col]) {
+                    const wallH = canvas3d.height / dist;
+                    const sH = wallH * 0.8;
+                    const sW = 0.5 * (canvas3d.height / dist); // approximate width
+                    
+                    ctx3d.fillStyle = "#f0f"; // Stalker color
+                    ctx3d.fillRect(col - Math.floor(sW/2), (canvas3d.height - sH)/2, Math.ceil(sW), sH);
+                }
+            }
+        }
+
+        // 2. Minimap
+        const cw = canvasMini.width / COLS;
+        const ch = canvasMini.height / ROWS;
+        ctxMini.clearRect(0,0,210,150);
+        for(let r=0; r<ROWS; r++) {
+            for(let c=0; c<COLS; c++) {
+                const char = mapData[r][c];
+                ctxMini.fillStyle = char === '#' ? '#555' : '#222';
+                ctxMini.fillRect(c*cw, r*ch, cw, ch);
+            }
+        }
+        // Player
+        ctxMini.fillStyle = "blue";
+        ctxMini.beginPath();
+        ctxMini.arc(state.x*cw, state.y*ch, 3, 0, Math.PI*2);
+        ctxMini.fill();
+        // Stalkers
+        ctxMini.fillStyle = "red";
+        for(let s of state.stalkers) {
+            ctxMini.beginPath();
+            ctxMini.arc(s.x*cw, s.y*ch, 3, 0, Math.PI*2);
+            ctxMini.fill();
+        }
+    }
+
+    function renderAll() {
+        render(); // This updates the canvases
+    }
+
+    // Loop
+    let lastTime = performance.now();
+    function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+        update(dt);
+        renderAll();
+        requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // Test Interface
+    window.maze = {
+        state: () => ({
+            x: state.x, y: state.y, angle: state.angle,
+            won: state.won, caught: state.caught, t: state.t,
+            stalkers: state.stalkers.map(s => ({x: s.x, y: s.y}))
+        }),
+        step: (n) => {
+            for(let i=0; i<n; i++) update(1/60);
+            renderAll();
+        },
+        setPlayer: (x, y, angle) => {
+            state.x = x; state.y = y; if(angle !== undefined) state.angle = angle;
+            renderAll();
+        },
+        setStalkers: (stalkersArr) => {
+            state.stalkers = stalkersArr.map(s => ({x: s[0], y: s[1]}));
+            renderAll();
+        }
+    };
+
+})();
+</script>
+</body>
+</html>

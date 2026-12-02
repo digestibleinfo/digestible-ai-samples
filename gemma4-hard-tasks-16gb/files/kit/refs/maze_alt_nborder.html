@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Maze</title>
+<style>
+  body { margin: 0; background: #111; color: #fff; font-family: sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; }
+  canvas { margin-top: 8px; border: 2px solid #444; }
+  #v { image-rendering: auto; }
+  #msg, #caught { font-size: 40px; color: #ffe066; text-shadow: 0 0 8px #000; display: none; margin: 6px; }
+  #caught { color: #ff6b6b; }
+  #help { font-size: 13px; opacity: .7; margin-top: 4px; }
+</style></head>
+<body>
+<div id="wrap">
+<canvas id="v" width="960" height="540"></canvas>
+<div id="msg">You escaped!</div><div id="caught">Caught!</div>
+<canvas id="mm" width="210" height="150"></canvas>
+<div id="help">Up/Down move, Left/Right turn, R restarts.</div>
+</div>
+<script>
+const MUT = {"nbOrder": true};
+const MAP = `#####################
+#.........#.....#...#
+#.......#.###.#.#.#.#
+#.......#...#.#...#.#
+#...S...###.#.#####.#
+#.......#.#.#.#...#.#
+#.......#.#.###.#.#.#
+#.......#.#.....#...#
+#########.#########.#
+#.............#.....#
+#.#####.#######.#####
+#...#.#.........#G..#
+###.#.#############.#
+#...................#
+#####################`.trim().split('\n');
+(function () {
+  const cv = document.getElementById('v'), g = cv.getContext('2d'), mm = document.getElementById('mm'), mg = mm.getContext('2d');
+  if (MUT.bigView) { cv.width = 1600; cv.height = 900; document.getElementById('wrap').style.margin = '60px 0 900px'; }
+  if (MUT.bigMap) { mm.width = 420; mm.height = 300; }
+  if (MUT.noMinimap) mm.remove();
+  const W = cv.width, H = cv.height, DT = 1 / 60;
+  const FOV = (MUT.fov || 66) * Math.PI / 180, SPEED = MUT.speed || 3.0, TURN = MUT.turn || 2.2, R = MUT.radius || 0.2;
+  const STALK_SPEED = MUT.stalkSpeed || 1.2, DELAY = MUT.delay === undefined ? 20 : MUT.delay, CATCH = 0.5, STARTS = [[1, 7], [7, 7], [1, 1]];
+  let sx = 0, sy = 0, gx = 0, gy = 0;
+  MAP.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'S') { sx = x + .5; sy = y + .5; } if (c === 'G') { gx = x; gy = y; } }));
+  const floor = (x, y) => y >= 0 && y < MAP.length && x >= 0 && x < MAP[0].length && '.SG'.includes(MAP[y][x]);
+  let px, py, ang, won, caught, t, stalkers;
+  const keys = {};
+  function reset() {
+    px = sx; py = sy; ang = 0; won = false; caught = false; t = 0;
+    stalkers = STARTS.map(s => ({ x: s[0] + .5, y: s[1] + .5, tx: null, ty: null }));
+    document.getElementById('msg').style.display = 'none'; document.getElementById('caught').style.display = 'none';
+  }
+  const wall = (x, y) => !floor(Math.floor(x), Math.floor(y));
+  const blocked = (x, y) => !MUT.noCollide && (wall(x - R, y - R) || wall(x + R, y - R) || wall(x - R, y + R) || wall(x + R, y + R));
+  const ORDER = MUT.nbOrder ? [[0, 1], [0, -1], [-1, 0], [1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  function nextCell(cx, cy, gx2, gy2) {      // first step of a shortest 4-neighbour path through floor cells
+    if (cx === gx2 && cy === gy2) return null;
+    const prev = new Map(); prev.set(cx + ',' + cy, null); const q = [[cx, cy]];
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i];
+      if (x === gx2 && y === gy2) break;
+      for (const [dx, dy] of ORDER) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (floor(nx, ny) && !prev.has(k)) { prev.set(k, [x, y]); q.push([nx, ny]); } }
+    }
+    let cur = gx2 + ',' + gy2; if (!prev.has(cur)) return null;
+    let p = prev.get(cur), last = [gx2, gy2];
+    while (p && !(p[0] === cx && p[1] === cy)) { last = p; p = prev.get(p[0] + ',' + p[1]); }
+    return last;
+  }
+  function moveStalkers(dt) {
+    if (t < DELAY) return;
+    for (const s of stalkers) {
+      if (MUT.ghost) { const d = Math.hypot(px - s.x, py - s.y) || 1; s.x += (px - s.x) / d * STALK_SPEED * dt; s.y += (py - s.y) / d * STALK_SPEED * dt; continue; }
+      let rem = STALK_SPEED * dt;
+      for (let guard = 0; guard < 4 && rem > 1e-9; guard++) {
+        if (s.tx === null) {
+          const nc = nextCell(Math.floor(s.x), Math.floor(s.y), Math.floor(px), Math.floor(py));
+          if (!nc) break; s.tx = nc[0] + .5; s.ty = nc[1] + .5;
+        }
+        const d = Math.hypot(s.tx - s.x, s.ty - s.y);
+        if (d <= rem) { s.x = s.tx; s.y = s.ty; rem -= d; s.tx = null; s.ty = null; }
+        else { s.x += (s.tx - s.x) / d * rem; s.y += (s.ty - s.y) / d * rem; rem = 0; }
+      }
+    }
+  }
+  function tick() {
+    if (won || caught) return;
+    t += DT;
+    const turnDir = MUT.invTurn ? -1 : 1;
+    if (keys.ArrowLeft || keys.a) ang -= turnDir * TURN * DT;
+    if (keys.ArrowRight || keys.d) ang += turnDir * TURN * DT;
+    let f = 0; if (keys.ArrowUp || keys.w) f += 1; if (keys.ArrowDown || keys.s) f -= 1;
+    const nx = px + Math.cos(ang) * f * SPEED * DT, ny = py + Math.sin(ang) * f * SPEED * DT;
+    if (!blocked(nx, py)) px = nx; if (!blocked(px, ny)) py = ny;
+    if (Math.floor(px) === gx && Math.floor(py) === gy && !MUT.noWin) { won = true; if (!MUT.noText) document.getElementById('msg').style.display = 'block'; }
+    if (!won) {
+      moveStalkers(DT);
+      if (!MUT.noCatch && stalkers.some(s => Math.hypot(s.x - px, s.y - py) < CATCH)) { caught = true; document.getElementById('caught').style.display = 'block'; }
+    }
+  }
+  const zbuf = new Array(W).fill(1e9);
+  function cast(a) {
+    let dx = Math.cos(a), dy = Math.sin(a), mx = Math.floor(px), my = Math.floor(py);
+    const ddx = Math.abs(1 / (dx || 1e-9)), ddy = Math.abs(1 / (dy || 1e-9));
+    let stepx = dx < 0 ? -1 : 1, stepy = dy < 0 ? -1 : 1;
+    let sdx = (dx < 0 ? px - mx : mx + 1 - px) * ddx, sdy = (dy < 0 ? py - my : my + 1 - py) * ddy, side = 0;
+    for (let i = 0; i < 100; i++) {
+      if (sdx < sdy) { sdx += ddx; mx += stepx; side = 0; } else { sdy += ddy; my += stepy; side = 1; }
+      if (MAP[my] && MAP[my][mx] === '#') break;
+    }
+    return { d: side === 0 ? sdx - ddx : sdy - ddy, side };
+  }
+  function draw() {
+    g.fillStyle = '#2b3a55'; g.fillRect(0, 0, W, H / 2);
+    g.fillStyle = '#5b4636'; g.fillRect(0, H / 2, W, H / 2);
+    const th = Math.tan(FOV / 2);
+    for (let x = 0; x < W; x++) {
+      const a = ang + Math.atan(th * (2 * x / W - 1));
+      const { d, side } = cast(a);
+      const dist = MUT.fisheye ? d : d * Math.cos(a - ang);
+      zbuf[x] = dist;
+      let h = Math.min(H, H / Math.max(dist, 0.05));
+      if (MUT.flat) h = H / 2;
+      const shade = side ? 0.7 : 1.0;
+      g.fillStyle = `rgb(${Math.floor(200 * shade)},${Math.floor(90 * shade)},${Math.floor(70 * shade)})`;
+      g.fillRect(x, (H - h) / 2, 1, h);
+      if (MUT.stripes) { g.fillStyle = `rgb(${Math.floor(150 * shade)},${Math.floor(60 * shade)},${Math.floor(50 * shade)})`; for (let yy = Math.floor((H - h) / 2); yy < (H + h) / 2; yy += 16) g.fillRect(x, yy, 1, 4); }
+    }
+    const order = stalkers.map(s => { const dx = s.x - px, dy = s.y - py; return { dx, dy, dist: Math.hypot(dx, dy) }; }).sort((a, b) => b.dist - a.dist);
+    for (const o of order) {
+      let rel = Math.atan2(o.dy, o.dx) - ang; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      if (Math.abs(rel) > FOV / 2 + 0.4) continue;
+      const perp = o.dist * Math.cos(rel); if (perp < 0.1) continue;
+      const cx = W / 2 + Math.tan(rel) / th * W / 2, w = 0.5 * (W / 2) / (perp * th), h = 0.8 * H / perp;
+      g.fillStyle = '#f2e33a';
+      for (let x = Math.floor(cx - w / 2); x <= Math.floor(cx + w / 2); x++) {
+        if (x < 0 || x >= W || (!MUT.noOcclusion && perp >= zbuf[x])) continue;
+        g.fillRect(x, (H - h) / 2 + h * 0.1, 1, h);
+      }
+    }
+    const k = mm.width / MAP[0].length;
+    for (let y = 0; y < MAP.length; y++) for (let x = 0; x < MAP[0].length; x++) { mg.fillStyle = floor(x, y) ? '#d8d8d8' : '#202020'; mg.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
+    mg.fillStyle = '#e03030'; for (const s of stalkers) { mg.beginPath(); mg.arc(s.x * k, s.y * k, k * 0.3, 0, 7); mg.fill(); }
+    if (MUT.noMapPlayer !== true) { mg.fillStyle = '#2060ff'; mg.beginPath(); mg.arc(px * k, py * k, k * 0.3, 0, 7); mg.fill(); }
+  }
+  function frame() { for (let i = 0; i < 1; i++) tick(); draw(); }
+  let last = performance.now(), acc = 0;
+  function loop(ts) { acc += Math.min(0.1, (ts - last) / 1000); last = ts; while (acc >= DT) { tick(); acc -= DT; } draw(); if (!MUT.interval) requestAnimationFrame(loop); }
+  addEventListener('keydown', e => { keys[e.key] = true; if (e.key === 'r' || e.key === 'R') { reset(); draw(); } if (e.key.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keyup', e => { keys[e.key] = false; });
+  const wrapA = a => MUT.angleWrap ? ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) : a;
+  window.maze = {
+    state: () => ({ x: px, y: py, angle: wrapA(ang), won: won, caught: caught, t: t, stalkers: stalkers.map(s => ({ x: s.x, y: s.y })) }),
+    step: n => { for (let i = 0; i < n; i++) tick(); draw(); },
+    setPlayer: (x, y, a) => { px = x; py = y; if (a !== undefined) ang = a; draw(); },
+    setStalkers: list => { list.forEach((p, i) => { if (stalkers[i]) { stalkers[i].x = p[0]; stalkers[i].y = p[1]; stalkers[i].tx = null; stalkers[i].ty = null; } }); draw(); }
+  };
+  reset(); draw();
+  if (MUT.interval) setInterval(() => loop(performance.now()), 16); else requestAnimationFrame(loop);
+})();
+</script></body></html>

@@ -1,0 +1,142 @@
+{
+ "calls": [
+  {
+   "build": "smoke",
+   "step": "ok",
+   "cost_usd": 0.0001852,
+   "note": "smoke check before the run"
+  },
+  {
+   "build": "smoke",
+   "step": "reasoning",
+   "cost_usd": 0.0010055,
+   "note": "smoke check before the run"
+  },
+  {
+   "build": "bugfix_try1",
+   "step": "bugfix",
+   "cost_usd": 0.0064288999999999995,
+   "note": ""
+  },
+  {
+   "build": "bugfix_try2",
+   "step": "bugfix",
+   "cost_usd": 0.00531814,
+   "note": ""
+  },
+  {
+   "build": "bugfix_try3",
+   "step": "bugfix",
+   "cost_usd": 0.005298939999999999,
+   "note": ""
+  },
+  {
+   "build": "chess_try1",
+   "step": "chess",
+   "cost_usd": 0.04577441,
+   "note": ""
+  },
+  {
+   "build": "chess_try2",
+   "step": "chess",
+   "cost_usd": 0.033842170000000005,
+   "note": ""
+  },
+  {
+   "build": "chess_try3",
+   "step": "chess",
+   "cost_usd": 0.03291944,
+   "note": ""
+  },
+  {
+   "build": "maze_try1",
+   "step": "maze",
+   "cost_usd": 0.02071719,
+   "note": ""
+  },
+  {
+   "build": "maze_try2",
+   "step": "maze",
+   "cost_usd": 0.020123310000000002,
+   "note": ""
+  },
+  {
+   "build": "maze_try3",
+   "step": "maze",
+   "cost_usd": 0.02633399,
+   "note": ""
+  },
+  {
+   "build": "td_try1",
+   "step": "td0",
+   "cost_usd": 0.010508300000000002,
+   "note": ""
+  },
+  {
+   "build": "td_try1",
+   "step": "td1",
+   "cost_usd": 0.0086601,
+   "note": ""
+  },
+  {
+   "build": "td_try1",
+   "step": "td2",
+   "cost_usd": 0.0078857,
+   "note": ""
+  },
+  {
+   "build": "td_try1",
+   "step": "td3",
+   "cost_usd": 0.0075374,
+   "note": ""
+  },
+  {
+   "build": "td_try2",
+   "step": "td0",
+   "cost_usd": 0.01078409,
+   "note": ""
+  },
+  {
+   "build": "td_try2",
+   "step": "td1",
+   "cost_usd": 0.0068988,
+   "note": ""
+  },
+  {
+   "build": "td_try2",
+   "step": "td2",
+   "cost_usd": 0.0068971,
+   "note": ""
+  },
+  {
+   "build": "td_try2",
+   "step": "td3",
+   "cost_usd": 0.0072328,
+   "note": ""
+  },
+  {
+   "build": "td_try3",
+   "step": "td0",
+   "cost_usd": 0.009741190000000002,
+   "note": ""
+  },
+  {
+   "build": "td_try3",
+   "step": "td1",
+   "cost_usd": 0.007689799999999999,
+   "note": ""
+  },
+  {
+   "build": "td_try3",
+   "step": "td2",
+   "cost_usd": 0.0070948999999999995,
+   "note": ""
+  },
+  {
+   "build": "td_try3",
+   "step": "td3",
+   "cost_usd": 0.0068298,
+   "note": ""
+  }
+ ]
+}

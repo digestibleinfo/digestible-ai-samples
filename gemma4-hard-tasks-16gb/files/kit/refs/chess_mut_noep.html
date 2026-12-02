@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chess</title>
+<style>
+  body { font-family: Georgia, serif; background: #262421; color: #eee; display: flex; flex-direction: column; align-items: center; }
+  #board { display: grid; grid-template-columns: repeat(8, 64px); grid-template-rows: repeat(8, 64px); border: 4px solid #444; margin-top: 12px; }
+  .sq { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 46px; cursor: pointer; user-select: none; }
+  .light { background: #f0d9b5; color: #000; } .dark { background: #b58863; color: #000; }
+  .sel { box-shadow: inset 0 0 0 4px #3366ff; }
+  #status { margin: 10px; font-size: 20px; }
+  #promo { display: none; position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 12px; border: 3px solid #333; }
+  #promo button { font-size: 40px; margin: 4px; cursor: pointer; }
+</style></head>
+<body>
+<div id="status">Your move (White)</div>
+<div id="board"></div>
+<div id="promo"><button data-promo="q">&#9813;</button><button data-promo="r">&#9814;</button><button data-promo="b">&#9815;</button><button data-promo="n">&#9816;</button></div>
+<script>
+/* Reference chess rules (0x88, copy-make). Used (1) by the checker as an independent oracle for "is this reply a legal
+   move" and (2) as the engine inside the known-good chess reference page. Never part of a prompt.
+   Flags in MUT exist only so the broken variants of the reference can be built; the checker's copy has none set. */
+const MUT = {"noEp": true};
+const FILES = 'abcdefgh';
+const sqName = s => FILES[s & 7] + ((s >> 4) + 1);
+const sqIdx = n => (parseInt(n[1]) - 1) * 16 + FILES.indexOf(n[0]);
+const isW = p => p !== '' && p === p.toUpperCase();
+const KN = [33, 31, 18, 14, -33, -31, -18, -14], KG = [1, -1, 16, -16, 15, 17, -15, -17];
+const BD = [15, 17, -15, -17], RD = [1, -1, 16, -16];
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function parseFen(fen) {
+  const f = fen.trim().split(/\s+/);
+  const b = new Array(128).fill('');
+  const rows = f[0].split('/');
+  for (let r = 0; r < 8; r++) {
+    let c = 0;
+    for (const ch of rows[r]) {
+      if (/\d/.test(ch)) c += +ch; else { b[(7 - r) * 16 + c] = ch; c++; }
+    }
+  }
+  const cs = f[2] || '-';
+  return { b, side: f[1] || 'w', K: cs.includes('K'), Q: cs.includes('Q'), k: cs.includes('k'), q: cs.includes('q'),
+           ep: f[3] && f[3] !== '-' ? sqIdx(f[3]) : -1, half: +(f[4] || 0), full: +(f[5] || 1) };
+}
+function toFen(p) {
+  let s = '';
+  for (let r = 7; r >= 0; r--) {
+    let e = 0;
+    for (let c = 0; c < 8; c++) {
+      const x = p.b[r * 16 + c];
+      if (!x) e++; else { if (e) s += e; e = 0; s += x; }
+    }
+    if (e) s += e;
+    if (r) s += '/';
+  }
+  const cs = (p.K ? 'K' : '') + (p.Q ? 'Q' : '') + (p.k ? 'k' : '') + (p.q ? 'q' : '');
+  return `${s} ${p.side} ${cs || '-'} ${p.ep >= 0 ? sqName(p.ep) : '-'} ${p.half} ${p.full}`;
+}
+function attacked(p, sq, byWhite) {
+  const b = p.b, own = c => c !== '' && (c === c.toUpperCase()) === byWhite;
+  const pw = byWhite ? [-15, -17] : [15, 17];
+  for (const d of pw) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'P' : 'p')) return true; }
+  for (const d of KN) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'N' : 'n')) return true; }
+  for (const d of KG) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'K' : 'k')) return true; }
+  for (const d of BD) { let s = sq + d; while (!(s & 0x88)) { const c = b[s]; if (c) { if (own(c) && 'bq'.includes(c.toLowerCase())) return true; break; } s += d; } }
+  for (const d of RD) { let s = sq + d; while (!(s & 0x88)) { const c = b[s]; if (c) { if (own(c) && 'rq'.includes(c.toLowerCase())) return true; break; } s += d; } }
+  return false;
+}
+function kingSq(p, white) { const k = white ? 'K' : 'k'; for (let s = 0; s < 128; s++) if (!(s & 0x88) && p.b[s] === k) return s; return -1; }
+function inCheck(p, white) { const k = kingSq(p, white); return k >= 0 && attacked(p, k, !white); }
+
+function pseudo(p) {
+  const out = [], w = p.side === 'w', b = p.b;
+  const add = (f, t, promo, flag) => out.push({ f, t, promo: promo || '', flag: flag || '' });
+  for (let s = 0; s < 128; s++) {
+    if (s & 0x88) { s += 7; continue; }
+    const c = b[s]; if (!c || isW(c) !== w) continue;
+    const t = c.toLowerCase();
+    if (t === 'p') {
+      const dir = w ? 16 : -16, startR = w ? 1 : 6, lastR = w ? 7 : 0;
+      const one = s + dir;
+      if (!(one & 0x88) && !b[one]) {
+        if ((one >> 4) === lastR) { for (const q of (MUT.promoQ ? ['q'] : ['q', 'r', 'b', 'n'])) add(s, one, q); }
+        else {
+          add(s, one);
+          const two = s + 2 * dir;
+          if ((s >> 4) === startR && !b[two]) add(s, two, '', 'dbl');
+        }
+      }
+      for (const d of [dir + 1, dir - 1]) {
+        const to = s + d; if (to & 0x88) continue;
+        if (b[to] && isW(b[to]) !== w) {
+          if ((to >> 4) === lastR) { for (const q of (MUT.promoQ ? ['q'] : ['q', 'r', 'b', 'n'])) add(s, to, q); } else add(s, to);
+        } else if (to === p.ep && !MUT.noEp) add(s, to, '', 'ep');
+      }
+    } else if (t === 'n' || t === 'k') {
+      for (const d of (t === 'n' ? KN : KG)) { const to = s + d; if (to & 0x88) continue; if (!b[to] || isW(b[to]) !== w) add(s, to); }
+    } else {
+      const dirs = t === 'b' ? BD : t === 'r' ? RD : BD.concat(RD);
+      for (const d of dirs) { let to = s + d; while (!(to & 0x88)) { if (b[to]) { if (isW(b[to]) !== w) add(s, to); break; } add(s, to); to += d; } }
+    }
+  }
+  const r0 = w ? 0 : 112;
+  const ksq = r0 + 4;
+  if (b[ksq] === (w ? 'K' : 'k') && (MUT.castleInCheck || !attacked(p, ksq, !w))) {
+    const ok = sq => MUT.castleThrough || !attacked(p, sq, !w);
+    if ((w ? p.K : p.k) && !b[r0 + 5] && !b[r0 + 6] && b[r0 + 7] === (w ? 'R' : 'r') && ok(r0 + 5) && ok(r0 + 6)) add(ksq, r0 + 6, '', 'oo');
+    if ((w ? p.Q : p.q) && !b[r0 + 3] && !b[r0 + 2] && !b[r0 + 1] && b[r0] === (w ? 'R' : 'r') && ok(r0 + 3) && ok(r0 + 2)) add(ksq, r0 + 2, '', 'ooo');
+  }
+  return out;
+}
+function make(p, m) {
+  const n = { b: p.b.slice(), side: p.side === 'w' ? 'b' : 'w', K: p.K, Q: p.Q, k: p.k, q: p.q, ep: -1, half: p.half + 1, full: p.full + (p.side === 'b' ? 1 : 0) };
+  const c = n.b[m.f], w = p.side === 'w';
+  if (n.b[m.t] || c.toLowerCase() === 'p') n.half = 0;
+  n.b[m.t] = m.promo ? (w ? m.promo.toUpperCase() : m.promo) : c;
+  n.b[m.f] = '';
+  if (m.flag === 'ep') n.b[m.t + (w ? -16 : 16)] = '';
+  if (m.flag === 'dbl') n.ep = m.f + (w ? 16 : -16);
+  if (m.flag === 'oo') { n.b[m.t - 1] = n.b[m.t + 1]; n.b[m.t + 1] = ''; }
+  if (m.flag === 'ooo') { n.b[m.t + 1] = n.b[m.t - 2]; n.b[m.t - 2] = ''; }
+  if (c === 'K') { n.K = n.Q = false; } if (c === 'k') { n.k = n.q = false; }
+  for (const s of [m.f, m.t]) { if (s === 0) n.Q = false; if (s === 7) n.K = false; if (s === 112) n.q = false; if (s === 119) n.k = false; }
+  return n;
+}
+function legal(p) {
+  const w = p.side === 'w', out = [];
+  for (const m of pseudo(p)) { const n = make(p, m); if (!inCheck(n, w)) out.push(m); }
+  return out;
+}
+const uci = m => sqName(m.f) + sqName(m.t) + m.promo;
+function perftNodes(p, d) {
+  if (d === 0) return 1;
+  const ms = legal(p);
+  if (d === 1) return ms.length;
+  let n = 0;
+  for (const m of ms) n += perftNodes(make(p, m), d - 1);
+  return n;
+}
+function material(p) {
+  const left = []; for (let s = 0; s < 128; s++) if (!(s & 0x88) && p.b[s] && p.b[s].toLowerCase() !== 'k') left.push(p.b[s].toLowerCase());
+  return left;
+}
+function statusOf(p) {
+  const ms = legal(p);
+  if (!ms.length) return inCheck(p, p.side === 'w') ? (MUT.noMate ? 'playing' : 'checkmate') : (MUT.noStale ? 'playing' : 'stalemate');
+  const m = material(p);
+  if (p.half >= 100 || m.length === 0 || (m.length === 1 && 'nb'.includes(m[0]))) return 'draw';
+  return 'playing';
+}
+/* same-position test used by the checker: placement, side, castling rights (the en passant field is ignored) */
+function samePos(a, b) { return a.split(/\s+/).slice(0, 3).join(' ') === b.split(/\s+/).slice(0, 3).join(' '); }
+function reachable(fenA, fenB) {
+  const p = parseFen(fenA);
+  return legal(p).some(m => samePos(toFen(make(p, m)), fenB));
+}
+
+
+const ENGINE_SRC = "/* Reference chess rules (0x88, copy-make). Used (1) by the checker as an independent oracle for \"is this reply a legal\n   move\" and (2) as the engine inside the known-good chess reference page. Never part of a prompt.\n   Flags in MUT exist only so the broken variants of the reference can be built; the checker's copy has none set. */\nconst MUT = {\"noEp\": true};\nconst FILES = 'abcdefgh';\nconst sqName = s => FILES[s & 7] + ((s >> 4) + 1);\nconst sqIdx = n => (parseInt(n[1]) - 1) * 16 + FILES.indexOf(n[0]);\nconst isW = p => p !== '' && p === p.toUpperCase();\nconst KN = [33, 31, 18, 14, -33, -31, -18, -14], KG = [1, -1, 16, -16, 15, 17, -15, -17];\nconst BD = [15, 17, -15, -17], RD = [1, -1, 16, -16];\nconst START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';\n\nfunction parseFen(fen) {\n  const f = fen.trim().split(/\\s+/);\n  const b = new Array(128).fill('');\n  const rows = f[0].split('/');\n  for (let r = 0; r < 8; r++) {\n    let c = 0;\n    for (const ch of rows[r]) {\n      if (/\\d/.test(ch)) c += +ch; else { b[(7 - r) * 16 + c] = ch; c++; }\n    }\n  }\n  const cs = f[2] || '-';\n  return { b, side: f[1] || 'w', K: cs.includes('K'), Q: cs.includes('Q'), k: cs.includes('k'), q: cs.includes('q'),\n           ep: f[3] && f[3] !== '-' ? sqIdx(f[3]) : -1, half: +(f[4] || 0), full: +(f[5] || 1) };\n}\nfunction toFen(p) {\n  let s = '';\n  for (let r = 7; r >= 0; r--) {\n    let e = 0;\n    for (let c = 0; c < 8; c++) {\n      const x = p.b[r * 16 + c];\n      if (!x) e++; else { if (e) s += e; e = 0; s += x; }\n    }\n    if (e) s += e;\n    if (r) s += '/';\n  }\n  const cs = (p.K ? 'K' : '') + (p.Q ? 'Q' : '') + (p.k ? 'k' : '') + (p.q ? 'q' : '');\n  return `${s} ${p.side} ${cs || '-'} ${p.ep >= 0 ? sqName(p.ep) : '-'} ${p.half} ${p.full}`;\n}\nfunction attacked(p, sq, byWhite) {\n  const b = p.b, own = c => c !== '' && (c === c.toUpperCase()) === byWhite;\n  const pw = byWhite ? [-15, -17] : [15, 17];\n  for (const d of pw) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'P' : 'p')) return true; }\n  for (const d of KN) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'N' : 'n')) return true; }\n  for (const d of KG) { const s = sq + d; if (!(s & 0x88) && b[s] === (byWhite ? 'K' : 'k')) return true; }\n  for (const d of BD) { let s = sq + d; while (!(s & 0x88)) { const c = b[s]; if (c) { if (own(c) && 'bq'.includes(c.toLowerCase())) return true; break; } s += d; } }\n  for (const d of RD) { let s = sq + d; while (!(s & 0x88)) { const c = b[s]; if (c) { if (own(c) && 'rq'.includes(c.toLowerCase())) return true; break; } s += d; } }\n  return false;\n}\nfunction kingSq(p, white) { const k = white ? 'K' : 'k'; for (let s = 0; s < 128; s++) if (!(s & 0x88) && p.b[s] === k) return s; return -1; }\nfunction inCheck(p, white) { const k = kingSq(p, white); return k >= 0 && attacked(p, k, !white); }\n\nfunction pseudo(p) {\n  const out = [], w = p.side === 'w', b = p.b;\n  const add = (f, t, promo, flag) => out.push({ f, t, promo: promo || '', flag: flag || '' });\n  for (let s = 0; s < 128; s++) {\n    if (s & 0x88) { s += 7; continue; }\n    const c = b[s]; if (!c || isW(c) !== w) continue;\n    const t = c.toLowerCase();\n    if (t === 'p') {\n      const dir = w ? 16 : -16, startR = w ? 1 : 6, lastR = w ? 7 : 0;\n      const one = s + dir;\n      if (!(one & 0x88) && !b[one]) {\n        if ((one >> 4) === lastR) { for (const q of (MUT.promoQ ? ['q'] : ['q', 'r', 'b', 'n'])) add(s, one, q); }\n        else {\n          add(s, one);\n          const two = s + 2 * dir;\n          if ((s >> 4) === startR && !b[two]) add(s, two, '', 'dbl');\n        }\n      }\n      for (const d of [dir + 1, dir - 1]) {\n        const to = s + d; if (to & 0x88) continue;\n        if (b[to] && isW(b[to]) !== w) {\n          if ((to >> 4) === lastR) { for (const q of (MUT.promoQ ? ['q'] : ['q', 'r', 'b', 'n'])) add(s, to, q); } else add(s, to);\n        } else if (to === p.ep && !MUT.noEp) add(s, to, '', 'ep');\n      }\n    } else if (t === 'n' || t === 'k') {\n      for (const d of (t === 'n' ? KN : KG)) { const to = s + d; if (to & 0x88) continue; if (!b[to] || isW(b[to]) !== w) add(s, to); }\n    } else {\n      const dirs = t === 'b' ? BD : t === 'r' ? RD : BD.concat(RD);\n      for (const d of dirs) { let to = s + d; while (!(to & 0x88)) { if (b[to]) { if (isW(b[to]) !== w) add(s, to); break; } add(s, to); to += d; } }\n    }\n  }\n  const r0 = w ? 0 : 112;\n  const ksq = r0 + 4;\n  if (b[ksq] === (w ? 'K' : 'k') && (MUT.castleInCheck || !attacked(p, ksq, !w))) {\n    const ok = sq => MUT.castleThrough || !attacked(p, sq, !w);\n    if ((w ? p.K : p.k) && !b[r0 + 5] && !b[r0 + 6] && b[r0 + 7] === (w ? 'R' : 'r') && ok(r0 + 5) && ok(r0 + 6)) add(ksq, r0 + 6, '', 'oo');\n    if ((w ? p.Q : p.q) && !b[r0 + 3] && !b[r0 + 2] && !b[r0 + 1] && b[r0] === (w ? 'R' : 'r') && ok(r0 + 3) && ok(r0 + 2)) add(ksq, r0 + 2, '', 'ooo');\n  }\n  return out;\n}\nfunction make(p, m) {\n  const n = { b: p.b.slice(), side: p.side === 'w' ? 'b' : 'w', K: p.K, Q: p.Q, k: p.k, q: p.q, ep: -1, half: p.half + 1, full: p.full + (p.side === 'b' ? 1 : 0) };\n  const c = n.b[m.f], w = p.side === 'w';\n  if (n.b[m.t] || c.toLowerCase() === 'p') n.half = 0;\n  n.b[m.t] = m.promo ? (w ? m.promo.toUpperCase() : m.promo) : c;\n  n.b[m.f] = '';\n  if (m.flag === 'ep') n.b[m.t + (w ? -16 : 16)] = '';\n  if (m.flag === 'dbl') n.ep = m.f + (w ? 16 : -16);\n  if (m.flag === 'oo') { n.b[m.t - 1] = n.b[m.t + 1]; n.b[m.t + 1] = ''; }\n  if (m.flag === 'ooo') { n.b[m.t + 1] = n.b[m.t - 2]; n.b[m.t - 2] = ''; }\n  if (c === 'K') { n.K = n.Q = false; } if (c === 'k') { n.k = n.q = false; }\n  for (const s of [m.f, m.t]) { if (s === 0) n.Q = false; if (s === 7) n.K = false; if (s === 112) n.q = false; if (s === 119) n.k = false; }\n  return n;\n}\nfunction legal(p) {\n  const w = p.side === 'w', out = [];\n  for (const m of pseudo(p)) { const n = make(p, m); if (!inCheck(n, w)) out.push(m); }\n  return out;\n}\nconst uci = m => sqName(m.f) + sqName(m.t) + m.promo;\nfunction perftNodes(p, d) {\n  if (d === 0) return 1;\n  const ms = legal(p);\n  if (d === 1) return ms.length;\n  let n = 0;\n  for (const m of ms) n += perftNodes(make(p, m), d - 1);\n  return n;\n}\nfunction material(p) {\n  const left = []; for (let s = 0; s < 128; s++) if (!(s & 0x88) && p.b[s] && p.b[s].toLowerCase() !== 'k') left.push(p.b[s].toLowerCase());\n  return left;\n}\nfunction statusOf(p) {\n  const ms = legal(p);\n  if (!ms.length) return inCheck(p, p.side === 'w') ? (MUT.noMate ? 'playing' : 'checkmate') : (MUT.noStale ? 'playing' : 'stalemate');\n  const m = material(p);\n  if (p.half >= 100 || m.length === 0 || (m.length === 1 && 'nb'.includes(m[0]))) return 'draw';\n  return 'playing';\n}\n/* same-position test used by the checker: placement, side, castling rights (the en passant field is ignored) */\nfunction samePos(a, b) { return a.split(/\\s+/).slice(0, 3).join(' ') === b.split(/\\s+/).slice(0, 3).join(' '); }\nfunction reachable(fenA, fenB) {\n  const p = parseFen(fenA);\n  return legal(p).some(m => samePos(toFen(make(p, m)), fenB));\n}\n\n";
+(function () {
+  const GLYPH = { K: 'â™”', Q: 'â™•', R: 'â™–', B: 'â™—', N: 'â™˜', P: 'â™™', k: 'â™š', q: 'â™›', r: 'â™œ', b: 'â™', n: 'â™ž', p: 'â™Ÿ' };
+  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  let pos = parseFen(START), sel = null, pending = null, oppTimer = null, rs = 7;
+  const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const boardEl = document.getElementById('board'), statusEl = document.getElementById('status'), promoEl = document.getElementById('promo');
+  const attr = MUT.noUi ? 'data-sq' : 'data-square';
+  const cells = {};
+  if (MUT.flipY) { boardEl.style.transform = 'scaleY(-1)'; }
+  let tableEl = null;
+  if (MUT.table) { boardEl.style.display = 'block'; tableEl = document.createElement('table'); tableEl.style.borderCollapse = 'collapse'; boardEl.appendChild(tableEl); }
+  const rows = MUT.flipY ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+  for (const r of rows) { let tr = null; if (tableEl) { tr = document.createElement('tr'); tableEl.appendChild(tr); }
+    for (let c = 0; c < 8; c++) {
+      const s = r * 16 + c, d = document.createElement(tableEl ? 'td' : 'div');
+      d.className = 'sq ' + (((r + c) & 1) ? 'light' : 'dark');
+      if (MUT.flipY) d.style.transform = 'scaleY(-1)';
+      d.setAttribute(attr, sqName(s));
+      d.onclick = () => clickSq(s);
+      (tr || boardEl).appendChild(d); cells[s] = d;
+    } }
+  function render() {
+    for (const s in cells) { const pc = pos.b[s]; if (MUT.imgPieces) cells[s].innerHTML = pc ? '<img width=40 height=40 src="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="htt<path>" width="40" height="40"><text x="20" y="32" font-size="34" text-anchor="middle">' + GLYPH[pc] + '</text></svg>') + '">' : ''; else cells[s].textContent = GLYPH[pc] || ''; cells[s].classList.toggle('sel', +s === sel); }
+    const st = statusOf(pos);
+    statusEl.textContent = st === 'checkmate' ? 'Checkmate! ' + (pos.side === 'w' ? 'Black' : 'White') + ' wins.'
+      : st === 'stalemate' ? 'Stalemate. Draw.' : st === 'draw' ? 'Draw.' : (pos.side === 'w' ? 'Your move (White)' : 'Black is thinking...');
+  }
+  function schedule() {
+    clearTimeout(oppTimer);
+    if (pos.side === 'b' && statusOf(pos) === 'playing') oppTimer = setTimeout(MUT.worker ? opponentWorker : opponent, MUT.delayMs === undefined ? 40 : MUT.delayMs);
+  }
+  let worker = null;
+  function opponentWorker() {
+    if (MUT.oppNone) return;
+    if (!worker) worker = new Worker(URL.createObjectURL(new Blob([ENGINE_SRC + ';onmessage = e => { const p = parseFen(e.data); const ms = legal(p); const m = ms[Math.floor(Math.random() * ms.length)]; postMessage(m ? uci(m) : ""); };'])));
+    const fen = toFen(pos);
+    worker.onmessage = e => { const m = legal(pos).find(x => uci(x) === e.data); if (m && toFen(pos) === fen) { pos = make(pos, m); render(); } };
+    worker.postMessage(fen);
+  }
+  function opponent() {
+    if (MUT.oppNone) return;
+    const ms = legal(pos); if (!ms.length) return;
+    if (MUT.oppIllegal) {   // broken variant: teleports a black piece to an empty square
+      const from = ms[0].f; let to; do { to = Math.floor(rnd() * 8) + 16 * (2 + Math.floor(rnd() * 4)); } while (pos.b[to]);
+      const n = Object.assign({}, pos, { b: pos.b.slice(), side: 'w' }); n.b[to] = n.b[from]; n.b[from] = ''; pos = n; render(); return;
+    }
+    let best = [], bv = -1;
+    for (const m of ms) { const v = pos.b[m.t] ? VAL[pos.b[m.t].toLowerCase()] : 0; if (v > bv) { bv = v; best = [m]; } else if (v === bv) best.push(m); }
+    pos = make(pos, best[Math.floor(rnd() * best.length)]); render();
+  }
+  function play(m) { pos = make(pos, m); sel = null; render(); schedule(); }
+  function tryUci(u) {
+    if (pos.side !== 'w' || statusOf(pos) !== 'playing') return false;
+    const m = legal(pos).find(x => uci(x) === u); if (!m) return false;
+    play(m); return true;
+  }
+  function clickSq(s) {
+    if (pos.side !== 'w' || statusOf(pos) !== 'playing') return;
+    const pc = pos.b[s];
+    if (sel === null || (pc && isW(pc))) { sel = (pc && isW(pc)) ? s : null; render(); return; }
+    const cand = legal(pos).filter(m => m.f === sel && m.t === s);
+    if (!cand.length) { sel = null; render(); return; }
+    if (cand[0].promo) {
+      if (MUT.noPromoUi) { play(cand.find(m => m.promo === 'q')); return; }
+      pending = cand; promoEl.style.display = 'block'; promoEl.style.visibility = 'visible'; return;
+    }
+    play(cand[0]);
+  }
+  promoEl.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const m = pending && pending.find(x => x.promo === b.dataset.promo);
+    promoEl.style.display = MUT.overlay ? 'block' : 'none'; promoEl.style.visibility = 'hidden'; pending = null; if (m) play(m);
+  });
+  window.perft = function (fen, depth) { if (MUT.slowPerft) { let s = parseFen(fen); for (let i = 0; i < 100000; i++) { s = JSON.parse(JSON.stringify(parseFen(fen))); } } if (MUT.hangPerft && depth >= 4) { for (;;) {} } return perftNodes(parseFen(fen), depth); };
+  window.chess = {
+    fen: () => toFen(pos),
+    load: f => { try { pos = parseFen(f); sel = null; pending = null; promoEl.style.display = 'none'; render(); schedule(); return true; } catch (e) { return false; } },
+    move: tryUci,
+    moves: () => legal(pos).map(uci),
+    status: () => statusOf(pos),
+    turn: () => pos.side
+  };
+  if (MUT.overlay) { promoEl.style.cssText = 'display:block;visibility:hidden;position:fixed;inset:0;transform:none;border:0;background:rgba(0,0,0,.6);text-align:center;padding-top:200px'; }
+  render();
+})();
+</script></body></html>
+
